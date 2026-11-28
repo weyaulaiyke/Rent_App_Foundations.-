@@ -4,7 +4,7 @@ REMOTE is a rent management app for landlords and property managers in Uganda. I
 
 **Live demo**
 
-- Frontend: https://rent-app-foundations-1.onrender.com
+- Frontend: https://remote-property-management.onrender.com
 - Backend API: https://rent-app-foundations.onrender.com
 
 ## Features
