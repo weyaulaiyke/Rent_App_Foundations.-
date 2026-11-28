@@ -25,7 +25,7 @@ type Payment = {
 type ArrearsItem = {
     renterId: number;
     renter: string;
-    arrears: number;
+    arrears: number | null;
 };
 
 type Maintenance = {
@@ -108,6 +108,8 @@ function DashboardPage({
         return <p>Failed to load dashboard.</p>;
     }
 
+    const needsPaymentReview = (arrears ?? []).some(item => item.arrears === null);
+
     const arrearsRenterIds = new Set(
         (arrears || []).map(function(item) {
             return item.renterId;
@@ -129,7 +131,7 @@ function DashboardPage({
 
     const outstandingRent = (arrears || []).reduce(
         function(total, item) {
-            return total + item.arrears;
+            return total + (item.arrears ?? 0)
         },
         0
     );
@@ -194,7 +196,7 @@ function DashboardPage({
 
                 <SummaryCard
                     title="Outstanding Rent (UGX)"
-                    value={outstandingRent.toLocaleString("en-UG")}
+                    value={needsPaymentReview ? "Review unassigned payments" : outstandingRent.toLocaleString("en-UG")}
                 />
 
                 <SummaryCard
@@ -204,7 +206,7 @@ function DashboardPage({
 
                 <SummaryCard
                     title="Overdue Accounts"
-                    value={arrearsRenterIds.size}
+                    value={needsPaymentReview ? "Review unassigned payments" : arrearsRenterIds.size}
                 />
             </div>
         </>

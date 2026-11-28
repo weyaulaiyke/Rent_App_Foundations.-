@@ -14,6 +14,11 @@ import { getLeaseBillingDates } from "./leaseBillingDates";
 import { loadLeaseRentPeriods } from "./loadLeaseRentPeriods";
 import { previewLeaseMonths } from "./previewLeaseMonths";
 import {
+    allocateLeasePayment,
+    BillingConflict,
+    rentersWithUnassignedPayments
+} from "./leaseCredits";
+import {
     createLoginSession,
     setSessionCookie,
     clearSessionCookie
@@ -2623,6 +2628,7 @@ app.post(
                 .int()
                 .positive()
                 .max(2147483647),
+            leaseId: z.number().int().positive().max(2147483647).optional(),
             amount: z.coerce.number()
                 .int()
                 .positive()
@@ -2637,46 +2643,49 @@ app.post(
         }
 
         try {
-            const renter = await prisma.renter.findFirst({
-                where: {
-                    id: result.data.renterId,
-                    organizationId: organizationId,
-                    isArchived: false,
-                    leases: {
-                        some: {
-                            unit: {
-                                property: {
-                                    organizationId: organizationId
-                                }
-                            }
-                        }
-                    }
+            const { renterId, leaseId, amount, paymentDate } = result.data;
+
+            const payment = await prisma.$transaction(async tx => {
+                const leases = await tx.lease.findMany({
+                    where: {
+                        renterId,
+                        ...(leaseId === undefined ? {} : { id: leaseId }),
+                        renter: { organizationId, isArchived: false },
+                        unit: { property: { organizationId } }
+                    },
+                    select: { id: true },
+                    take: 2
+                });
+
+                const lease = leases[0];
+                if (!lease) return null;
+
+                if (leases.length > 1) {
+                    throw new BillingConflict("Select the lease this payment covers.");
                 }
+
+                const entry = await tx.payment.create({
+                    data: { renterId, amount, paymentDate }
+                });
+
+                await allocateLeasePayment(tx, lease.id, organizationId, entry);
+                return entry;
             });
 
-            if (!renter) {
+            if (!payment) {
                 return res.status(404).json({
-                    error: "Active leased renter not found in this workspace"
+                    error: "Active lease not found in this workspace"
                 });
             }
 
-            const payment = await prisma.payment.create({
-                data: {
-                    renterId: renter.id,
-                    amount: result.data.amount,
-                    paymentDate: result.data.paymentDate
-                }
-            });
-
-            return res.status(201).json({
-                data: payment
-            });
+            return res.status(201).json({ data: payment });
         } catch (error) {
-            console.error("Could not create payment:", error);
+            if (error instanceof BillingConflict) {
+                return res.status(409).json({ error: error.message });
+            }
 
-            return res.status(500).json({
-                error: "Could not create payment"
-            });
+            console.error("Could not create payment:", error);
+            return res.status(500).json({ error: "Could not create payment" });
         }
     }
 );
@@ -2849,64 +2858,69 @@ app.get(
             });
         }
 
-        try {
-            const leases = await prisma.lease.findMany({
+    try{
+        const today = new Intl.DateTimeFormat("en-CA", {
+            timeZone: "Africa/Kampala",
+            year: "numeric",
+            month: "2-digit",
+            day: "2-digit"
+        }).format(new Date());
+
+        const { leases, unresolved } = await prisma.$transaction(async tx => ({
+            leases: await tx.lease.findMany({
                 where: {
-                    renter: {
-                        organizationId: organizationId
-                    },
-                    unit: {
-                        property: {
-                            organizationId: organizationId
-                        }
-                    }
+                    renter: { organizationId },
+                    unit: { property: { organizationId } }
                 },
                 include: {
-                    renter: {
+                    renter: true,
+                    unit: { include: { property: true } },
+                    billingPeriods: {
                         include: {
-                            payments: true
-                        }
-                    },
-                    unit: {
-                        include: {
-                            property: true
+                            allocations: { select: { amountUgx: true } }
                         }
                     }
                 }
-            });
+            }),
+            unresolved: await rentersWithUnassignedPayments(tx, organizationId)
+        }), { isolationLevel: "RepeatableRead" });
 
-            const arrears = leases
-                .map(function(lease) {
-                    const totalPaid = lease.renter.payments.reduce(
-                        function(total, payment) {
-                            return total + payment.amount;
-                        },
-                        0
-                    );
+        const arrears = leases.flatMap(lease => {
+            let totalPaid = 0;
+            let overdue = 0;
 
-                    return {
-                        renterId: lease.renter.id,
-                        renter: lease.renter.name,
-                        property: lease.unit.property.name,
-                        unit: lease.unit.number,
-                        monthlyRent: lease.monthlyRent,
-                        totalPaid: totalPaid,
-                        arrears: lease.monthlyRent - totalPaid
-                    };
-                })
-                .filter(function(item) {
-                    return item.arrears > 0;
-                });
+            for (const period of lease.billingPeriods) {
+                const paid = period.allocations.reduce(
+                    (sum, allocation) => sum + allocation.amountUgx,
+                    0
+                );
+                totalPaid += paid;
 
-            return res.json({
-                data: arrears
-            });
+                const dueDate = period.dueOn.toISOString().slice(0, 10);
+                if (dueDate < today) {
+                    overdue += Math.max(0, period.agreedRentUgx - paid);
+                }
+            }
+
+            const needsReview = unresolved.has(lease.renterId);
+            if (!needsReview && overdue === 0) return [];
+
+            return [{
+                renterId: lease.renterId,
+                renter: lease.renter.name,
+                property: lease.unit.property.name,
+                unit: lease.unit.number,
+                monthlyRent: lease.monthlyRent,
+                totalPaid,
+                arrears: needsReview ? null : overdue,
+                needsReview
+            }];
+        });
+
+        return res.json({ data: arrears });
         } catch (error) {
             console.error("Could not calculate arrears:", error);
-
-            return res.status(500).json({
-                error: "Could not calculate arrears"
-            });
+            return res.status(500).json({ error: "Could not calculate arrears" });
         }
     }
 );

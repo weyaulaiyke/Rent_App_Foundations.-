@@ -1,6 +1,7 @@
 import prisma from "./prisma";
 import { assertPaymentMatchesCollection } from "./rentPaymentConfirmation";
 import type { ConfirmRentPayment } from "./rentPaymentConfirmation";
+import { allocateLeasePayment } from "./leaseCredits";
 
 export async function recordConfirmedRentPayment(
     payment: ConfirmRentPayment,
@@ -22,7 +23,7 @@ export async function recordConfirmedRentPayment(
                 }
             });
 
-            return tx.rentPayout.create({
+            const payout = await tx.rentPayout.create({
                 data: {
                     collectionRef: collection.reference,
                     provider: collection.provider,
@@ -32,6 +33,9 @@ export async function recordConfirmedRentPayment(
                     status: "PENDING"
                 }
             });
+
+            await allocateLeasePayment(tx, collection.leaseId, collection.organizationId, rentPayment);
+            return payout;
         });
     } catch (error) {
         // Prisma uses P2002 when a write would break a unique constraint.

@@ -7,7 +7,7 @@ type ArrearsItem = {
     unit: string;
     monthlyRent: number;
     totalPaid: number;
-    arrears: number;
+    arrears: number | null;
 };
 
 function ArrearsPage() {
@@ -37,7 +37,7 @@ function ArrearsPage() {
                         <th>Property</th>
                         <th>Unit</th>
                         <th>Monthly Rent</th>
-                        <th>Total Paid</th>
+                        <th>Credited to Lease</th>
                         <th>Arrears</th>
                     </tr>
                 </thead>
@@ -67,7 +67,9 @@ function ArrearsPage() {
                                 </td>
 
                                 <td className="arrears-amount">
-                                    UGX {Number(item.arrears).toLocaleString("en-US")}
+                                {item.arrears === null
+                                    ? "Review unassigned payments"
+                                    : `UGX ${item.arrears.toLocaleString("en-UG")}`}
                                 </td>
                             </tr>
                         );
