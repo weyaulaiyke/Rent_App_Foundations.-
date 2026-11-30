@@ -2158,6 +2158,7 @@ async function findLeaseForPaymentLink(token: string) {
             lease: {
                 select: {
                     id: true,
+                    renterId: true,
                     monthlyRent: true,
                     firstRentDueOn: true,
                     renter: {
@@ -2236,7 +2237,23 @@ app.post("/public/payment-links/:token/preview", async (req, res) => {
             });
         }
 
-        const periods = await loadLeaseRentPeriods(prisma, lease.id);
+const organizationId = lease.renter.organizationId!;
+const { unresolved, periods } = await prisma.$transaction(async tx => {
+    const unassigned = await rentersWithUnassignedPayments(
+        tx, organizationId, lease.renterId
+    );
+
+    return {
+        unresolved: unassigned.size > 0,
+        periods: await loadLeaseRentPeriods(tx, lease.id)
+    };
+}, { isolationLevel: "RepeatableRead" });
+
+if (unresolved) {
+    return res.status(409).json({
+        error: "Your landlord needs to confirm which months an earlier payment covered."
+    });
+}
         const { monthCount, amountTodayUgx } = input.data;
 
         const fullPreview = previewLeaseMonths(
@@ -2690,6 +2707,30 @@ app.post(
     }
 );
 
+async function lockWorkspacePayment(
+    tx: PrismaPackage.Prisma.TransactionClient,
+    id: number,
+    organizationId: number
+) {
+    await tx.$queryRaw`
+        SELECT p.id
+        FROM "Payment" AS p
+        JOIN "Renter" AS r ON r.id = p."renterId"
+        WHERE p.id = ${id} AND r."organizationId" = ${organizationId}
+        FOR UPDATE OF p
+    `;
+
+    return tx.payment.findFirst({
+        where: { id, renter: { organizationId } },
+        include: {
+            payout: true,
+            allocations: {
+                select: { rentPeriod: { select: { leaseId: true } } }
+            }
+        }
+    });
+}
+
 app.patch(
     "/payments/:id",
     requireAuth,
@@ -2738,52 +2779,50 @@ app.patch(
         }
 
         try {
-            const updateData: PrismaPackage.Prisma.PaymentUpdateManyMutationInput = {};
-
-            if (result.data.amount !== undefined) {
-                updateData.amount = result.data.amount;
-            }
-
-            if (result.data.paymentDate !== undefined) {
-                updateData.paymentDate = result.data.paymentDate;
-            }
-            const updateResult = await prisma.payment.updateMany({
-                where: {
-                    id: paymentId,
-                    renter: {
-                        organizationId: organizationId
-                    }
-                },
-                data: updateData
-            });
-
-            if (updateResult.count === 0) {
-                return res.status(404).json({
-                    error: "Payment not found"
-                });
-            }
-
-            const updatedPayment = await prisma.payment.findFirst({
-                where: {
-                    id: paymentId,
-                    renter: {
-                        organizationId: organizationId
-                    }
-                },
-                include: {
-                    renter: true
+            const updatedPayment = await prisma.$transaction(async tx => {
+                const current = await lockWorkspacePayment(tx, paymentId, organizationId);
+                if (!current) return null;
+        
+                if (current.payout) {
+                    throw new BillingConflict("A provider-confirmed payment is read-only.");
                 }
+        
+                const { amount, paymentDate } = result.data;
+                const payment = await tx.payment.update({
+                    where: { id: paymentId },
+                    data: {
+                        ...(amount === undefined ? {} : { amount }),
+                        ...(paymentDate === undefined ? {} : { paymentDate })
+                    },
+                    include: { renter: true }
+                });
+        
+                const firstAllocation = current.allocations[0];
+                if (payment.amount !== current.amount && firstAllocation) {
+                    const leaseId = firstAllocation.rentPeriod.leaseId;
+                    if (current.allocations.some(a => a.rentPeriod.leaseId !== leaseId)) {
+                        throw new BillingConflict("Review this payment's leases before editing it.");
+                    }
+        
+                    await tx.rentPaymentAllocation.deleteMany({ where: { paymentId } });
+                    await allocateLeasePayment(tx, leaseId, organizationId, payment);
+                }
+        
+                return payment;
             });
-
-            return res.json({
-                data: updatedPayment
-            });
+        
+            if (!updatedPayment) {
+                return res.status(404).json({ error: "Payment not found" });
+            }
+        
+            return res.json({ data: updatedPayment });
         } catch (error) {
+            if (error instanceof BillingConflict) {
+                return res.status(409).json({ error: error.message });
+            }
+        
             console.error("Could not update payment:", error);
-
-            return res.status(500).json({
-                error: "Could not update payment"
-            });
+            return res.status(500).json({ error: "Could not update payment" });
         }
     }
 );
@@ -2814,32 +2853,31 @@ app.delete(
         }
 
         try {
-            const deleteResult = await prisma.payment.deleteMany({
-                where: {
-                    id: paymentId,
-                    renter: {
-                        organizationId: organizationId
-                    }
+            const deleted = await prisma.$transaction(async tx => {
+                const payment = await lockWorkspacePayment(tx, paymentId, organizationId);
+                if (!payment) return false;
+        
+                if (payment.payout) {
+                    throw new BillingConflict("A provider-confirmed payment is read-only.");
                 }
+        
+                await tx.rentPaymentAllocation.deleteMany({ where: { paymentId } });
+                await tx.payment.delete({ where: { id: paymentId } });
+                return true;
             });
-
-            if (deleteResult.count === 0) {
-                return res.status(404).json({
-                    error: "Payment not found"
-                });
+        
+            if (!deleted) {
+                return res.status(404).json({ error: "Payment not found" });
             }
-
-            return res.json({
-                data: {
-                    message: "Payment deleted"
-                }
-            });
+        
+            return res.json({ data: { message: "Payment deleted" } });
         } catch (error) {
+            if (error instanceof BillingConflict) {
+                return res.status(409).json({ error: error.message });
+            }
+        
             console.error("Could not delete payment:", error);
-
-            return res.status(500).json({
-                error: "Could not delete payment"
-            });
+            return res.status(500).json({ error: "Could not delete payment" });
         }
     }
 );
