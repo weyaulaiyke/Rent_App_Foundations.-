@@ -6,7 +6,7 @@ import express = require("express");
 import { sendVerificationCodeEmail } from "./email";
 import { createVerificationCode,verificationCodeMatches } from "./verificationTokens";
 const cookieParser = require("cookie-parser")
-import PrismaPackage = require("@prisma/client")
+import PrismaPackage = require("@prisma/client");
 import { rateLimit } from "express-rate-limit";
 import prisma from "./prisma"
 import { getOrCreateLeasePaymentLink } from "./leasePaymentLinks";
@@ -24,6 +24,8 @@ import {
     clearSessionCookie
 } from "./sessions";
 require("dotenv").config();
+import { methodLabel } from "./rentReceipt";
+import { startReceiptEmailWorker } from "./receiptEmailWorker";
 import PDFDocument = require("pdfkit");
 
 
@@ -41,7 +43,11 @@ declare global {
 }
 
 const renterSchema = z.object({
-    name: z.string().trim().min(1)
+    name: z.string().trim().min(1),
+    email: z.preprocess(
+        value => typeof value === "string" ? value.trim() || null : value,
+        z.email().max(254).nullish()
+    )
 });
 
 type RenterInput = z.infer<typeof renterSchema>
@@ -1807,6 +1813,7 @@ app.post(
             const renter = await prisma.renter.create({
                 data: {
                     name: result.data.name,
+                    email: result.data.email ?? null,
                     userId: userId,
                     organizationId: organizationId
                 }
@@ -1819,7 +1826,7 @@ app.post(
             console.error("Could not create renter:", error);
 
             return res.status(500).json({
-                error: "Could not create renter"
+                error: "Enter a renter name and a valid receipt email address, or leave the email blank."
             });
         }
     }
@@ -1865,7 +1872,10 @@ app.patch(
                     organizationId: organizationId
                 },
                 data: {
-                    name: result.data.name
+                    name: result.data.name,
+                    ...(result.data.email !== undefined
+                        ? { email: result.data.email }
+                        : {})
                 }
             });
 
@@ -1889,7 +1899,7 @@ app.patch(
             console.error("Could not update renter:", error);
 
             return res.status(500).json({
-                error: "Could not update renter"
+                error: "Enter a renter name and a valid receipt email address, or leave the email blank."
             });
         }
     }
@@ -2191,7 +2201,7 @@ async function findLeaseForPaymentLink(token: string) {
 }
 
 app.get("/public/payment-links/:token", async (req, res) => {
-    res.set("Cache-Control", "no-store");
+    res.set("Cache-Control", "private, no-store");
 
     try {
         const lease = await findLeaseForPaymentLink(req.params.token);
@@ -2199,15 +2209,84 @@ app.get("/public/payment-links/:token", async (req, res) => {
             return res.status(404).json({ error: "Payment link unavailable" });
         }
 
+        const receipts = await prisma.rentReceipt.findMany({
+            where: {
+                payment: {
+                    payout: { collection: { leaseId: lease.id } }
+                }
+            },
+            select: {
+                paymentId: true,
+                paidVia: true,
+                payment: { select: { amount: true, paymentDate: true } }
+            },
+            orderBy: [
+                { payment: { paymentDate: "desc" } },
+                { paymentId: "desc" }
+            ]
+        });
+
         return res.json({
             data: {
                 propertyName: lease.unit.property.name,
                 unitNumber: lease.unit.number,
-                monthlyRentUgx: lease.monthlyRent
+                monthlyRentUgx: lease.monthlyRent,
+                receipts: receipts.map(receipt => ({
+                    id: receipt.paymentId,
+                    amount: receipt.payment.amount,
+                    paymentDate: receipt.payment.paymentDate,
+                    paidVia: methodLabel[receipt.paidVia]
+                }))
             }
         });
     } catch {
         return res.status(500).json({ error: "Could not load payment details" });
+    }
+});
+
+app.get("/public/payment-links/:token/receipts/:id.pdf", async (req, res) => {
+    res.set("Cache-Control", "private, no-store");
+
+    const id = z.coerce.number().int().positive().max(2147483647)
+        .safeParse(req.params.id);
+
+    if (!id.success) {
+        return res.status(404).json({ error: "Receipt unavailable" });
+    }
+
+    try {
+        const lease = await findLeaseForPaymentLink(req.params.token);
+        if (!lease) {
+            return res.status(404).json({ error: "Receipt unavailable" });
+        }
+
+        const receipt = await prisma.rentReceipt.findFirst({
+            where: {
+                paymentId: id.data,
+                payment: {
+                    payout: {
+                        collection: {
+                            leaseId: lease.id,
+                            lease: {
+                                paymentLink: { token: req.params.token },
+                                renter: { isArchived: false }
+                            }
+                        }
+                    }
+                }
+            },
+            select: { pdf: true }
+        });
+
+        if (!receipt) {
+            return res.status(404).json({ error: "Receipt unavailable" });
+        }
+
+        return res
+            .attachment(`rent-receipt-R-${id.data}.pdf`)
+            .send(receipt.pdf);
+    } catch {
+        return res.status(500).json({ error: "Could not download receipt" });
     }
 });
 
@@ -2517,16 +2596,35 @@ app.get(
         try {
             const payments = await prisma.payment.findMany({
                 where: {
-                    renter: {
-                        organizationId: organizationId
-                    }
+                    renter: { organizationId }
                 },
                 include: {
-                    renter: true
+                    renter: true,
+                    receipt: { select: { paidVia: true } },
+                    payout: { select: { transactionId: true } }
                 },
-                orderBy: {
-                    paymentDate: "desc"
-                }
+                orderBy: [
+                    { paymentDate: "desc" },
+                    { id: "desc" }
+                ]
+            });
+            
+            return res.json({
+                data: payments.map(({ receipt, payout, ...payment }) => {
+                    let paidVia = "Manually recorded";
+            
+                    if (receipt) {
+                        paidVia = methodLabel[receipt.paidVia];
+                    } else if (payout) {
+                        paidVia = "Method unavailable";
+                    }
+            
+                    return {
+                        ...payment,
+                        paidVia,
+                        transactionReference: payout?.transactionId ?? null
+                    };
+                })
             });
 
             return res.json({
@@ -2567,6 +2665,8 @@ app.get(
                     renter: { organizationId }
                 },
                 select: {
+                    receipt: { select: {pdf: true}},
+                    payout: {select: {transactionId: true}},
                     id: true,
                     amount: true,
                     paymentDate: true,
@@ -2584,6 +2684,12 @@ app.get(
             }
 
             const receiptNumber = `R-${payment.id}`;
+            if (payment.receipt) {
+                return res
+                    .set("Cache-Control", "private, no-store")
+                    .attachment(`rent-receipt-${receiptNumber}.pdf`)
+                    .send(payment.receipt.pdf);
+            }
             const date = payment.paymentDate.toLocaleDateString("en-UG", {
                 day: "numeric",
                 month: "long",
@@ -2599,6 +2705,12 @@ app.get(
             pdf.text(`Receipt number: ${receiptNumber}`);
             pdf.text(`Received from: ${payment.renter.name}`);
             pdf.text(`Payment date: ${date}`);
+            if (payment.payout) {
+                pdf.text("Payment method unavailable");
+                pdf.text(`Transaction reference: ${payment.payout.transactionId}`);
+            } else {
+                pdf.text("Manually recorded payment");
+            }
             pdf.moveDown();
             pdf.font("Helvetica-Bold").text(
                 `Amount received: UGX ${payment.amount.toLocaleString("en-UG")}`
@@ -2631,79 +2743,10 @@ app.post(
     requireAuth,
     requireOrganization,
     requireOrganizationRoles("OWNER", "PROPERTY_MANAGER"),
-    async function(req, res) {
-        const organizationId = req.organizationId;
-
-        if (organizationId === undefined) {
-            return res.status(403).json({
-                error: "Workspace access required"
-            });
-        }
-
-        const result = z.object({
-            renterId: z.coerce.number()
-                .int()
-                .positive()
-                .max(2147483647),
-            leaseId: z.number().int().positive().max(2147483647).optional(),
-            amount: z.coerce.number()
-                .int()
-                .positive()
-                .max(2147483647),
-            paymentDate: z.coerce.date()
-        }).safeParse(req.body);
-
-        if (!result.success) {
-            return res.status(400).json({
-                error: "A valid renter, amount and payment date are required"
-            });
-        }
-
-        try {
-            const { renterId, leaseId, amount, paymentDate } = result.data;
-
-            const payment = await prisma.$transaction(async tx => {
-                const leases = await tx.lease.findMany({
-                    where: {
-                        renterId,
-                        ...(leaseId === undefined ? {} : { id: leaseId }),
-                        renter: { organizationId, isArchived: false },
-                        unit: { property: { organizationId } }
-                    },
-                    select: { id: true },
-                    take: 2
-                });
-
-                const lease = leases[0];
-                if (!lease) return null;
-
-                if (leases.length > 1) {
-                    throw new BillingConflict("Select the lease this payment covers.");
-                }
-
-                const entry = await tx.payment.create({
-                    data: { renterId, amount, paymentDate }
-                });
-
-                await allocateLeasePayment(tx, lease.id, organizationId, entry);
-                return entry;
-            });
-
-            if (!payment) {
-                return res.status(404).json({
-                    error: "Active lease not found in this workspace"
-                });
-            }
-
-            return res.status(201).json({ data: payment });
-        } catch (error) {
-            if (error instanceof BillingConflict) {
-                return res.status(409).json({ error: error.message });
-            }
-
-            console.error("Could not create payment:", error);
-            return res.status(500).json({ error: "Could not create payment" });
-        }
+    (_req, res) => {
+        return res.status(409).json({
+            error: "New rent payments require electronic confirmation."
+        });
     }
 );
 
@@ -2788,6 +2831,11 @@ app.patch(
                 }
         
                 const { amount, paymentDate } = result.data;
+                if (amount !== undefined && amount > current.amount) {
+                    throw new BillingConflict(
+                        "Additional rent credits require electronic confirmation."
+                    );
+                }
                 const payment = await tx.payment.update({
                     where: { id: paymentId },
                     data: {
@@ -2967,4 +3015,5 @@ const PORT = process.env.PORT || 3000;
 
 app.listen(PORT, function() {
     console.log(`Server running on http://localhost:${PORT}`);
+    startReceiptEmailWorker();
 });

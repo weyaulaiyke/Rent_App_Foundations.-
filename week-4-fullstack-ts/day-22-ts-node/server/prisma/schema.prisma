@@ -44,10 +44,10 @@ model Property {
   userId         Int
   organizationId Int?
 
-  user         User          @relation(fields: [userId], references: [id])
-  organization Organization? @relation(fields: [organizationId], references: [id])
-  units        Unit[]
-  payoutAccount PropertyPayoutAccount?
+  user            User                   @relation(fields: [userId], references: [id])
+  organization    Organization?          @relation(fields: [organizationId], references: [id])
+  units           Unit[]
+  payoutAccount   PropertyPayoutAccount?
   rentCollections RentCollection[]
 
   @@unique([id, organizationId])
@@ -59,10 +59,10 @@ model Unit {
   number     String
   propertyId Int
 
-  property            Property      @relation(fields: [propertyId], references: [id])
+  property            Property         @relation(fields: [propertyId], references: [id])
   leases              Lease[]
   maintenanceRequests maintenance[]
-  rentCollections RentCollection[]
+  rentCollections     RentCollection[]
 
   @@unique([id, propertyId])
 }
@@ -70,14 +70,15 @@ model Unit {
 model Renter {
   id             Int     @id @default(autoincrement())
   name           String
+  email          String?
   isArchived     Boolean @default(false)
   userId         Int
   organizationId Int?
 
-  user         User          @relation(fields: [userId], references: [id])
-  organization Organization? @relation(fields: [organizationId], references: [id])
-  leases       Lease[]
-  payments     Payment[]
+  user            User             @relation(fields: [userId], references: [id])
+  organization    Organization?    @relation(fields: [organizationId], references: [id])
+  leases          Lease[]
+  payments        Payment[]
   rentCollections RentCollection[]
 
   @@unique([id, organizationId])
@@ -90,23 +91,23 @@ model Lease {
   unitId      Int
   monthlyRent Int
 
-  renter Renter @relation(fields: [renterId], references: [id])
-  unit   Unit   @relation(fields: [unitId], references: [id])
+  renter         Renter            @relation(fields: [renterId], references: [id])
+  unit           Unit              @relation(fields: [unitId], references: [id])
   firstRentDueOn DateTime?         @db.Date
   billingPeriods LeaseRentPeriod[]
-  collections RentCollection[]
-  paymentLink LeasePaymentLink?
+  collections    RentCollection[]
+  paymentLink    LeasePaymentLink?
 
   @@unique([id, renterId, unitId])
 }
 
 model LeaseRentPeriod {
-  id            Int      @id @default(autoincrement())
+  id            Int                     @id @default(autoincrement())
   leaseId       Int
-  billingMonth  DateTime @db.Date
-  dueOn         DateTime @db.Date
+  billingMonth  DateTime                @db.Date
+  dueOn         DateTime                @db.Date
   agreedRentUgx Int
-  allocations RentPaymentAllocation[]
+  allocations   RentPaymentAllocation[]
 
   lease Lease @relation(fields: [leaseId], references: [id], onDelete: Restrict)
 
@@ -134,11 +135,12 @@ model LeasePaymentLink {
 }
 
 model Payment {
-  id          Int      @id @default(autoincrement())
+  id          Int                     @id @default(autoincrement())
   renterId    Int
   amount      Int
   paymentDate DateTime
-  payout RentPayout?
+  payout      RentPayout?
+  receipt     RentReceipt?
   allocations RentPaymentAllocation[]
 
   renter Renter @relation(fields: [renterId], references: [id])
@@ -162,9 +164,9 @@ model Organization {
   workspaceType WorkspaceType            @default(PERSONAL)
   memberships   OrganizationMembership[]
 
-  properties Property[]
-  renters    Renter[]
-  Session    Session[]
+  properties      Property[]
+  renters         Renter[]
+  Session         Session[]
   payoutAccounts  PropertyPayoutAccount[]
   rentCollections RentCollection[]
 }
@@ -224,11 +226,11 @@ model PropertyPayoutAccount {
   provider       String
   beneficiaryRef String
 
-  property Property @relation(fields: [propertyId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Restrict)
+  property     Property     @relation(fields: [propertyId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Restrict)
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
 
-  @@index([organizationId])
   @@unique([propertyId, organizationId])
+  @@index([organizationId])
 }
 
 model RentCollection {
@@ -273,4 +275,32 @@ model RentPayout {
 
   @@unique([provider, transactionId])
   @@index([status, createdAt])
+}
+
+enum RentPaymentMethod {
+  MTN_MOBILE_MONEY
+  AIRTEL_MONEY
+  BANK_TRANSFER
+}
+
+model RentReceipt {
+  paymentId     Int               @id
+  paidVia       RentPaymentMethod
+  pdf           Bytes
+  emailDelivery RentReceiptEmail?
+
+  payment Payment @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+}
+
+model RentReceiptEmail {
+  paymentId     Int       @id
+  recipient     String?
+  attempts      Int       @default(0)
+  nextAttemptAt DateTime  @default(now())
+  sentAt        DateTime?
+  lastError     String?
+
+  receipt RentReceipt @relation(fields: [paymentId], references: [paymentId], onDelete: Restrict)
+
+  @@index([sentAt, nextAttemptAt])
 }

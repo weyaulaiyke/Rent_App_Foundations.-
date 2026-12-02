@@ -5,6 +5,7 @@ import PageLoader from "../components/PageLoader";
 type Renter = {
     id: number;
     name: string;
+    email: string | null;
 };
 
 type Unit = {
@@ -92,6 +93,7 @@ function LeasePaymentLink({ leaseId }: { leaseId: number }) {
 
 function RentersPage() {
     const [name, setName] = useState("");
+    const [email, setEmail] = useState("");
     const [unit, setUnit] = useState("");
     const [monthlyRent, setMonthlyRent] = useState("");
     const [firstRentDueOn, setFirstRentDueOn] = useState("");
@@ -134,7 +136,8 @@ function RentersPage() {
                         },
                         credentials: "include",
                         body: JSON.stringify({
-                            name: name
+                            name,
+                            email: email.trim() || null
                         })
                     }
                 );
@@ -303,6 +306,7 @@ function RentersPage() {
             }
 
             setName("");
+            setEmail("");
             setUnit("");
             setMonthlyRent("");
             setFirstRentDueOn("");
@@ -320,6 +324,7 @@ function RentersPage() {
         );
 
         setName(renter.name);
+        setEmail(renter.email ?? "");
         setFirstRentDueOn(renterLease?.firstRentDueOn?.slice(0, 10) ?? "");
 
         if (renterLease) {
@@ -387,15 +392,13 @@ function RentersPage() {
             )}
 
             <form className="renters-form" onSubmit={handleSubmit}>
-                <label>Name</label>
-
+            <label htmlFor="renterReceiptEmail">Receipt email (optional)</label>
                 <input
-                    type="text"
-                    value={name}
-                    onChange={(event) =>
-                        setName(event.target.value)
-                    }
-                    required
+                    id="renterReceiptEmail"
+                    type="email"
+                    maxLength={254}
+                    value={email}
+                    onChange={event => setEmail(event.target.value)}
                 />
 
                 <label>Unit</label>

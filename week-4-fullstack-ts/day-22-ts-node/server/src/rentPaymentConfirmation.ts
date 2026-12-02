@@ -1,5 +1,4 @@
-import type { RentCollection } from "@prisma/client";
-import { error } from "console";
+import type { RentCollection, RentPaymentMethod } from "@prisma/client";
 
 type ExpectedCollection = Pick<
 RentCollection,
@@ -8,6 +7,7 @@ RentCollection,
 
 export interface ConfirmRentPayment {
     provider: string;
+    paidVia: RentPaymentMethod;
     transactionId: string;
     collectionReference: string;
     currency: string;
