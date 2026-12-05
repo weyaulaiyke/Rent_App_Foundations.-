@@ -423,3 +423,7 @@
     outline: 3px solid var(--remote-auth-gold);
     outline-offset: 3px;
 }
+
+.remote-auth-form>.remote-auth-link {
+    align-self: center;
+}
