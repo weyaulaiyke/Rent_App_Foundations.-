@@ -27,8 +27,7 @@ require("dotenv").config();
 import { methodLabel } from "./rentReceipt";
 import { startReceiptEmailWorker } from "./receiptEmailWorker";
 import PDFDocument = require("pdfkit");
-
-
+import { passwordResetRoutes } from "./passwordReset";
 
 declare global {
     namespace Express {
@@ -56,6 +55,7 @@ const app = express();
 
 app.use(express.json());
 app.use(cookieParser());
+app.use("/auth", passwordResetRoutes);
 app.use(cors({
     origin: process.env.FRONTEND_URL || "http://localhost:5173",
     credentials: true
@@ -711,11 +711,29 @@ app.post("/auth/login", loginRateLimiter, async function(req, res) {
             });
         }
 
-        const { token } = await createLoginSession({
+        const { token, session } = await createLoginSession({
             userId: user.id,
             organizationId: membership.organizationId,
             userAgent: req.get("user-agent") ?? null
         });
+
+        const credentialsStillCurrent = await prisma.user.count({
+            where: {
+                id: user.id,
+                passwordHash: user.passwordHash
+            }
+        });
+        
+        if (credentialsStillCurrent === 0) {
+            await prisma.session.update({
+                where: { id: session.id },
+                data: { revokedAt: new Date() }
+            });
+        
+            return res.status(401).json({
+                error: "Invalid email or password"
+            });
+        }
         
         setSessionCookie(res, token);
 

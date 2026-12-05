@@ -3,7 +3,7 @@ import {
     useState,
     type FormEvent
 } from "react";
-import { Navigate, useNavigate } from "react-router-dom";
+import { Link, Navigate, useNavigate } from "react-router-dom";
 import AuthContext, {
     type AuthUser,
     type WorkspaceType
@@ -456,6 +456,16 @@ function AuthPage({
                             </button>
                         </div>
                     </div>
+                    
+                    {!isRegister && (
+                        <Link
+                            className="remote-auth-link"
+                            to="/forgot-password"
+                            state={{ email }}
+                        >
+                            Forgot password?
+                        </Link>
+                    )}
 
                     {notice && (
                         <p

@@ -409,3 +409,17 @@
     letter-spacing: 0.45em;
     font-variant-numeric: tabular-nums;
 }
+
+.remote-auth-page .remote-auth-link {
+    width: fit-content;
+    color: inherit;
+    font-weight: 600;
+    text-decoration: underline;
+    text-decoration-color: var(--remote-auth-gold);
+    text-underline-offset: 0.2em;
+}
+
+.remote-auth-page .remote-auth-link:focus-visible {
+    outline: 3px solid var(--remote-auth-gold);
+    outline-offset: 3px;
+}

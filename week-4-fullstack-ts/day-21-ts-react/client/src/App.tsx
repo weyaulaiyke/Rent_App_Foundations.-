@@ -2,6 +2,7 @@ import { useContext } from "react";
 import AuthContext from "./context/AuthContext";
 import ProtectedRoute from "./context/ProtectedRoute";
 import LoginPage from "./pages/LoginPage";
+import PasswordRecoveryPage from "./pages/passwordRecoveryPage";
 import RegisterPage from "./pages/RegisterPage";
 import ArrearsPage from "./pages/ArrearsPage";
 import PaymentsPage from "./pages/PaymentsPage";
@@ -22,7 +23,13 @@ import Sidebar from "./components/Sidebar";
 
 function App() {
     const { pathname } = useLocation();
-    const isAuthPage = pathname === "/login" || pathname === "/register" || pathname === "/verify-email";
+    const isAuthPage = [
+        "/login",
+        "/register",
+        "/verify-email",
+        "/forgot-password",
+        "/reset-password"
+    ].includes(pathname);
     const auth = useContext(AuthContext);
 if (!auth) throw new Error("AuthProvider missing");
 const { user } = auth;
@@ -81,6 +88,17 @@ const { user } = auth;
                     <Route path="/maintenance" element={<ProtectedRoute><MaintenancePage/></ProtectedRoute>}/>
                     <Route path="/register" element={<RegisterPage/>}/>
                     <Route path="/login" element={<LoginPage/>}/>
+
+                    <Route
+                        path="/forgot-password"
+                        element={<PasswordRecoveryPage key="request" reset={false} />}
+                    />
+                   
+                    <Route
+                        path="/reset-password"
+                        element={<PasswordRecoveryPage key="reset" reset />}
+                    />
+
                     <Route path="/verify-email"element={<VerifyEmailPage />}/>
                     <Route path="*" element={<p>Page not found</p>}/>
                     <Route path="/settings" element={<ProtectedRoute><SettingsPage/></ProtectedRoute>}/>
