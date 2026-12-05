@@ -36,7 +36,12 @@ async function refreshAccessToken() {
                 client_secret: GOOGLE_CLIENT_SECRET, refresh_token: GOOGLE_REFRESH_TOKEN
             })
         });
-        if (!response.ok) throw new RetryableMailError(`Gmail token request failed (HTTP ${response.status})`, retryDelay(response));
+        if (!response.ok) {
+            const body = await response.json().catch(() => null);
+            const reason = ["invalid_client", "invalid_grant", "unauthorized_client"].includes(body?.error)
+                ? ` ${body.error}` : "";
+            throw new RetryableMailError(`Gmail token request failed (HTTP ${response.status}${reason})`, retryDelay(response));
+        }
         result = await response.json() as { access_token?: string; expires_in?: number };
         if (!result?.access_token) throw new Error();
     } catch (error) {

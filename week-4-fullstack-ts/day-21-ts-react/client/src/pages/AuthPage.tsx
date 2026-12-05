@@ -132,6 +132,11 @@ function AuthPage({
             .json()
             .catch(() => null);
 
+        if (response.status === 403 && typeof result === "object" && result !== null &&
+            "code" in result && result.code === "EMAIL_NOT_VERIFIED") {
+            navigate(`/verify-email?email=${encodeURIComponent(email.trim().toLowerCase())}`);
+            return;
+        }
         if (!response.ok) {
             throw new Error(
                 getApiError(result) ??
@@ -166,7 +171,9 @@ function AuthPage({
     
         try {
             if (isRegister) {
-                await postAuth("/auth/register");
+                const registration = await postAuth("/auth/register");
+                const deliveryFailed = typeof registration === "object" && registration !== null &&
+                    "emailSent" in registration && registration.emailSent === false;
     
                 const verificationEmail =
                     email.trim().toLowerCase();
@@ -176,7 +183,8 @@ function AuthPage({
                         verificationEmail
                     )}`,
                     {
-                        replace: true
+                        replace: true,
+                        state: { deliveryFailed }
                     }
                 );
     
@@ -184,6 +192,7 @@ function AuthPage({
             }
     
             const result = await postAuth("/auth/login");
+            if (result === undefined) return;
     
             if (
                 typeof result !== "object" ||

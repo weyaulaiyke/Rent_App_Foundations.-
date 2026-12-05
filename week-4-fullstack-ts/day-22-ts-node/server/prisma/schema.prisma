@@ -17,7 +17,8 @@ model User {
   id                     Int                      @id @default(autoincrement())
   email                  String                   @unique
   passwordHash           String
-  passwordResetHash      String?   @unique
+  passwordResetHash      String?                  @unique
+  passwordResetAttempts  Int                      @default(0)
   passwordResetExpiresAt DateTime?
   properties             Property[]
   renters                Renter[]

@@ -4,6 +4,7 @@ import {
     type FormEvent
 } from "react";
 import {
+    useLocation,
     useNavigate,
     useSearchParams
 } from "react-router-dom";
@@ -65,6 +66,7 @@ function getApiMessage(value: unknown) {
 function VerifyEmailPage() {
     const auth = useContext(AuthContext);
     const navigate = useNavigate();
+    const deliveryFailed = useLocation().state?.deliveryFailed === true;
     const [searchParams] = useSearchParams();
 
     const [email, setEmail] = useState(
@@ -73,9 +75,11 @@ function VerifyEmailPage() {
     const [code, setCode] = useState("");
     const [busy, setBusy] = useState(false);
     const [resending, setResending] = useState(false);
-    const [error, setError] = useState("");
+    const [error, setError] = useState(deliveryFailed
+        ? "Your account was created, but we couldn’t send the verification code. Wait one minute, then select Resend code."
+        : "");
     const [notice, setNotice] = useState(
-        "Check your inbox for your six-digit verification code."
+        deliveryFailed ? "" : "Check your inbox for your six-digit verification code."
     );
 
     if (!auth) {
@@ -247,8 +251,7 @@ function VerifyEmailPage() {
                 </h1>
 
                 <p className="remote-auth-intro">
-                    Enter the six-digit code sent to your email
-                    address. The code expires after 10 minutes.
+                    Enter your six-digit signup code to verify your email address. The code expires after 10 minutes.
                 </p>
 
                 <form

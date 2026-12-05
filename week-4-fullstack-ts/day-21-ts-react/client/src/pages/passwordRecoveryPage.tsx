@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import "./AuthPage.css";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:3000";
@@ -7,16 +7,18 @@ const API_URL = import.meta.env.VITE_API_URL || "http://localhost:3000";
 export default function PasswordRecoveryPage({ reset }: { reset: boolean }) {
     const location = useLocation();
 
-    // The email link ends in #token=... so the token stays out of server URL logs.
-    const token = new URLSearchParams(location.hash.slice(1)).get("token");
-    const validLink = token !== null && /^[a-f0-9]{64}$/.test(token);
-
+    const navigate = useNavigate();
+    const [code, setCode] = useState("");
     const [email, setEmail] = useState<string>(location.state?.email || "");
     const [password, setPassword] = useState("");
     const [confirmation, setConfirmation] = useState("");
     const [busy, setBusy] = useState(false);
     const [done, setDone] = useState(false);
     const [error, setError] = useState("");
+
+    if (reset && new URLSearchParams(location.hash.slice(1)).has("token")) {
+        return <Navigate to="/forgot-password" replace state={{ legacyLink: true }} />;
+    }
 
     async function handleSubmit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
@@ -38,7 +40,7 @@ export default function PasswordRecoveryPage({ reset }: { reset: boolean }) {
 
         try {
             const endpoint = reset ? "/auth/reset-password" : "/auth/forgot-password";
-            const payload = reset ? { token, password } : { email: email.trim() };
+            const payload = reset ? { email: email.trim(), code, password } : { email: email.trim() };
 
             const response = await fetch(`${API_URL}${endpoint}`, {
                 method: "POST",
@@ -51,12 +53,13 @@ export default function PasswordRecoveryPage({ reset }: { reset: boolean }) {
                 throw new Error(body?.error || "Please try again.");
             }
 
-            setDone(true);
-
             if (reset) {
+                setCode("");
                 setPassword("");
                 setConfirmation("");
-                window.history.replaceState(window.history.state, "", location.pathname);
+                setDone(true);
+            } else {
+                navigate("/reset-password", { state: { email: email.trim() } });
             }
         } catch (cause) {
             if (cause instanceof TypeError) {
@@ -86,13 +89,7 @@ export default function PasswordRecoveryPage({ reset }: { reset: boolean }) {
 
                 {done ? (
                     <p className="remote-auth-notice" role="status">
-                        {reset
-                            ? "Password updated. Sign in with your new password."
-                            : "If an account uses that email, a reset link will arrive shortly. Check your inbox and spam folder."}
-                    </p>
-                ) : reset && !validLink ? (
-                    <p className="remote-auth-error" role="alert">
-                        This link is incomplete. Request a new reset email.
+                        Password updated. Sign in with your new password.
                     </p>
                 ) : (
                     <form
@@ -100,8 +97,49 @@ export default function PasswordRecoveryPage({ reset }: { reset: boolean }) {
                         onSubmit={handleSubmit}
                         aria-busy={busy}
                     >
-                        {reset ? (
+                        <p className="remote-auth-intro">
+                            {reset
+                                ? "If an account uses this email, check your inbox for a six-digit reset code. It expires in 10 minutes."
+                                : location.state?.legacyLink
+                                  ? "Password resets now use a six-digit code. Enter your email to request one."
+                                  : "Enter your account email to request a six-digit reset code."}
+                        </p>
+                        <div className="remote-auth-field">
+                            <label className="remote-auth-label" htmlFor="recovery-email">
+                                Email address
+                            </label>
+                            <input
+                                className="remote-auth-input"
+                                id="recovery-email"
+                                type="email"
+                                autoComplete="email"
+                                autoCapitalize="none"
+                                maxLength={254}
+                                value={email}
+                                onChange={event => setEmail(event.target.value)}
+                                disabled={busy}
+                                required
+                            />
+                        </div>
+
+                        {reset && (
                             <>
+                                <div className="remote-auth-field">
+                                    <label className="remote-auth-label" htmlFor="reset-code">Reset code</label>
+                                    <input
+                                        className="remote-auth-input remote-auth-code-input"
+                                        id="reset-code"
+                                        type="text"
+                                        inputMode="numeric"
+                                        autoComplete="one-time-code"
+                                        pattern="[0-9]{6}"
+                                        maxLength={6}
+                                        value={code}
+                                        onChange={event => setCode(event.target.value.replace(/\D/g, ""))}
+                                        disabled={busy}
+                                        required
+                                    />
+                                </div>
                                 <div className="remote-auth-field">
                                     <label className="remote-auth-label" htmlFor="new-password">
                                         New password
@@ -136,49 +174,26 @@ export default function PasswordRecoveryPage({ reset }: { reset: boolean }) {
                                     />
                                 </div>
                             </>
-                        ) : (
-                            <>
-                                <p className="remote-auth-intro">
-                                    Enter your account email to receive a password reset link.
-                                </p>
-                                <div className="remote-auth-field">
-                                    <label className="remote-auth-label" htmlFor="recovery-email">
-                                        Email address
-                                    </label>
-                                    <input
-                                        className="remote-auth-input"
-                                        id="recovery-email"
-                                        type="email"
-                                        autoComplete="email"
-                                        autoCapitalize="none"
-                                        maxLength={254}
-                                        value={email}
-                                        onChange={event => setEmail(event.target.value)}
-                                        disabled={busy}
-                                        required
-                                    />
-                                </div>
-                            </>
                         )}
 
                         {error && <p className="remote-auth-error" role="alert">{error}</p>}
 
                         <button className="remote-auth-submit" type="submit" disabled={busy}>
-                            {busy ? "Please wait…" : reset ? "Save new password" : "Send reset link"}
+                            {busy ? "Please wait…" : reset ? "Save new password" : "Send reset code"}
                         </button>
                     </form>
                 )}
 
-                {reset && !done && (!validLink || error) && (
+                {reset && !done && (
                     <p>
-                        <Link className="remote-auth-link" to="/forgot-password">
-                            Request a new reset link
+                        <Link className="remote-auth-link" to="/forgot-password" state={{ email }}>
+                            Request another code
                         </Link>
                     </p>
                 )}
 
                 <p className="remote-auth-switch">
-                    <a className="remote-auth-link" href="/login">Back to sign in</a>
+                    <Link className="remote-auth-link" to="/login">Back to sign in</Link>
                 </p>
             </section>
         </div>

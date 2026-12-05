@@ -14,7 +14,7 @@ function getVerificationSecret() {
     return secret;
 }
 
-export function createVerificationCode(email: string) {
+export function createVerificationCode(email: string, purpose: "registration" | "password-reset" = "registration") {
     const code = crypto
         .randomInt(0, 1_000_000)
         .toString()
@@ -22,17 +22,20 @@ export function createVerificationCode(email: string) {
 
     return {
         code,
-        codeHash: hashVerificationCode(email, code)
+        codeHash: hashVerificationCode(email, code, purpose)
     };
 }
 
 export function hashVerificationCode(
     email: string,
-    code: string
+    code: string,
+    purpose: "registration" | "password-reset" = "registration"
 ) {
+    const identity = email.trim().toLowerCase();
+    const payload = purpose === "password-reset" ? `reset\0${identity}\0${code}` : `${identity}:${code}`;
     return crypto
         .createHmac("sha256", getVerificationSecret())
-        .update(`${email.trim().toLowerCase()}:${code}`)
+        .update(payload)
         .digest("hex");
 }
 

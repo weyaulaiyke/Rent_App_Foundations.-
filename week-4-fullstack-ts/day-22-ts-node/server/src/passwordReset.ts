@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createVerificationCode, hashVerificationCode } from "./verificationTokens";
 import { Router } from "express";
 import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
@@ -9,15 +9,15 @@ const bcrypt = require("bcrypt");
 
 export const passwordResetRoutes = Router();
 
-const linkLifetimeMs = 15 * 60 * 1000;
+const codeLifetimeMs = 10 * 60 * 1000;
 const resendDelayMs = 60 * 1000;
 
 const requestSchema = z.object({
     email: z.string().trim().email().max(254)
 });
 
-const resetSchema = z.object({
-    token: z.string().regex(/^[a-f0-9]{64}$/),
+const resetSchema = requestSchema.extend({
+    code: z.string().trim().regex(/^\d{6}$/),
     password: z.string().min(1).max(72).refine(
         value => Buffer.byteLength(value, "utf8") <= 72
     )
@@ -31,8 +31,8 @@ const limiter = rateLimit({
     message: { error: "Too many requests. Please try again in 15 minutes." }
 });
 
-const invalidLink = {
-    error: "This reset link is invalid or has expired. Request a new one."
+const invalidCode = {
+    error: "This reset code is invalid or expired. Use your latest code or request a new one."
 };
 
 passwordResetRoutes.post("/forgot-password", limiter, async (req, res) => {
@@ -42,8 +42,7 @@ passwordResetRoutes.post("/forgot-password", limiter, async (req, res) => {
     }
 
     const email = result.data.email.toLowerCase();
-    const token = randomBytes(32).toString("hex");
-    const tokenHash = createHash("sha256").update(token).digest("hex");
+    const { code, codeHash } = createVerificationCode(email, "password-reset");
     const now = Date.now();
 
     const issued = await prisma.user.updateMany({
@@ -51,46 +50,38 @@ passwordResetRoutes.post("/forgot-password", limiter, async (req, res) => {
             email,
             OR: [
                 { passwordResetExpiresAt: null },
+                // Older releases stored an unprefixed hash for a reset link.
+                { NOT: { passwordResetHash: { startsWith: "code:" } } },
                 {
                     passwordResetExpiresAt: {
-                        lte: new Date(now + linkLifetimeMs - resendDelayMs)
+                        lte: new Date(now + codeLifetimeMs - resendDelayMs)
                     }
                 }
             ]
         },
         data: {
-            passwordResetHash: tokenHash,
-            passwordResetExpiresAt: new Date(now + linkLifetimeMs)
+            passwordResetHash: `code:${codeHash}`,
+            passwordResetAttempts: 0,
+            passwordResetExpiresAt: new Date(now + codeLifetimeMs)
         }
     });
 
     res.status(202).json({
-        message: "If an account uses that email, a reset link will arrive shortly."
+        message: "If an account uses that email, a six-digit reset code will arrive shortly."
     });
 
     if (issued.count === 0) return;
 
     try {
-        const url = new URL(
-            "/reset-password",
-            process.env.FRONTEND_URL || "http://localhost:5173"
-        );
-        url.hash = `token=${token}`;
-
         await gmailSender()(email, {
-            subject: "Reset your REMOTE password",
-            text:
-                `Open this link within 15 minutes to set a new password:\n${url.href}\n\n` +
-                "If you didn't request this, you can ignore this email.",
-            html: brandedEmail(
-                "Reset your password",
-                `<p><a href="${url.href}">Set a new password</a></p>
-                 <p>This link expires in 15 minutes.</p>
-                 <p>If you didn’t request this, you can ignore this email.</p>`
-            )
+            subject: "Your REMOTE password reset code",
+            text: `Your password reset code is ${code}. It expires in 10 minutes. If you didn’t request this, you can ignore this email.`,
+            html: brandedEmail("Reset your password",
+                `<p>Enter this code on the password reset page.</p><p><strong>${code}</strong></p>
+                 <p>This code expires in 10 minutes. If you didn’t request this, you can ignore this email.</p>`)
         });
-    } catch {
-        console.error("Could not confirm password reset email delivery. Check Gmail settings.");
+    } catch (error) {
+        console.error("Password reset email delivery failed:", error instanceof Error ? error.message : "Unknown mail error");
     }
 });
 
@@ -98,23 +89,33 @@ passwordResetRoutes.post("/reset-password", limiter, async (req, res) => {
     const result = resetSchema.safeParse(req.body);
     if (!result.success) {
         return res.status(400).json({
-            error: "Use the link from your reset email and enter a password of up to 72 bytes."
+            error: "Enter your email, six-digit reset code and a password of up to 72 bytes."
         });
     }
 
-    const tokenHash = createHash("sha256")
-        .update(result.data.token)
-        .digest("hex");
-
+    const email = result.data.email.toLowerCase();
+    const codeHash = hashVerificationCode(email, result.data.code, "password-reset");
     const user = await prisma.user.findUnique({
-        where: { passwordResetHash: tokenHash },
-        select: { id: true, passwordResetExpiresAt: true }
+        where: { email },
+        select: { id: true, passwordResetHash: true, passwordResetExpiresAt: true, passwordResetAttempts: true }
     });
-
-    if (!user?.passwordResetExpiresAt || user.passwordResetExpiresAt <= new Date()) {
-        return res.status(400).json(invalidLink);
+    if (!user?.passwordResetHash || !user.passwordResetExpiresAt ||
+        user.passwordResetExpiresAt <= new Date() || user.passwordResetAttempts >= 5) {
+        return res.status(400).json(invalidCode);
     }
 
+    if (user.passwordResetHash !== `code:${codeHash}`) {
+        await prisma.user.updateMany({
+            where: {
+                id: user.id, passwordResetHash: user.passwordResetHash, passwordResetExpiresAt: user.passwordResetExpiresAt,
+                passwordResetAttempts: { lt: 5 }
+            },
+            data: { passwordResetAttempts: { increment: 1 } }
+        });
+        return res.status(400).json(invalidCode);
+    }
+
+    const observedExpiry = user.passwordResetExpiresAt;
     const passwordHash = await bcrypt.hash(result.data.password, 10);
 
     const changed = await prisma.$transaction(async tx => {
@@ -123,13 +124,15 @@ passwordResetRoutes.post("/reset-password", limiter, async (req, res) => {
         const updated = await tx.user.updateMany({
             where: {
                 id: user.id,
-                passwordResetHash: tokenHash,
-                passwordResetExpiresAt: { gt: now }
+                passwordResetHash: `code:${codeHash}`,
+                passwordResetAttempts: { lt: 5 },
+                passwordResetExpiresAt: { equals: observedExpiry, gt: now }
             },
             data: {
                 passwordHash,
                 passwordResetHash: null,
-                passwordResetExpiresAt: null
+                passwordResetExpiresAt: null,
+                passwordResetAttempts: 0
             }
         });
 
@@ -143,7 +146,7 @@ passwordResetRoutes.post("/reset-password", limiter, async (req, res) => {
         return true;
     });
 
-    if (!changed) return res.status(400).json(invalidLink);
+    if (!changed) return res.status(400).json(invalidCode);
 
     return res.json({
         message: "Password updated. Sign in with your new password."

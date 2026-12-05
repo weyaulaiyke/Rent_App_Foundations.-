@@ -410,7 +410,9 @@ app.post("/auth/verify-email",verificationRateLimiter, async function(req, res) 
         if (verification.expiresAt.getTime() <= Date.now()) {
             await prisma.emailVerificationToken.deleteMany({
                 where: {
-                    id: verification.id
+                    id: verification.id,
+                    expiresAt: verification.expiresAt,
+                    tokenHash: verification.tokenHash
                 }
             });
 
@@ -435,9 +437,12 @@ app.post("/auth/verify-email",verificationRateLimiter, async function(req, res) 
             const nextAttemptCount =
                 verification.attemptCount + 1;
 
-            await prisma.emailVerificationToken.update({
+            await prisma.emailVerificationToken.updateMany({
                 where: {
-                    id: verification.id
+                    id: verification.id,
+                    tokenHash: verification.tokenHash,
+                    expiresAt: verification.expiresAt,
+                    attemptCount: { lt: 5 }
                 },
                 data: {
                     attemptCount: {
@@ -466,21 +471,26 @@ app.post("/auth/verify-email",verificationRateLimiter, async function(req, res) 
             });
         }
 
-        await prisma.$transaction([
-            prisma.user.update({
+        const verified = await prisma.$transaction(async tx => {
+            const consumed = await tx.emailVerificationToken.deleteMany({
                 where: {
-                    id: user.id
-                },
-                data: {
-                    emailVerifiedAt: new Date()
+                    id: verification.id,
+                    tokenHash: verification.tokenHash,
+                    expiresAt: { equals: verification.expiresAt, gt: new Date() },
+                    attemptCount: { lt: 5 }
                 }
-            }),
-            prisma.emailVerificationToken.delete({
-                where: {
-                    id: verification.id
-                }
-            })
-        ]);
+            });
+            if (!consumed.count) return false;
+            await tx.user.update({
+                where: { id: user.id },
+                data: { emailVerifiedAt: new Date() }
+            });
+            return true;
+        });
+
+        if (!verified) {
+            return res.status(400).json({ error: "Invalid or expired verification code" });
+        }
 
         const { token } = await createLoginSession({
             userId: user.id,
@@ -547,7 +557,7 @@ app.post("/auth/resend-verification",resendRateLimiter, async function(req, res)
 
     const responseMessage = {
         message:
-            "If an unverified account exists, a new code will be sent"
+            "If your account is awaiting verification, check your inbox. Wait one minute before requesting another code."
     };
 
     try {
