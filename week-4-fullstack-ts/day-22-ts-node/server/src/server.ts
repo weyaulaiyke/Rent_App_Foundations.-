@@ -28,6 +28,7 @@ import { methodLabel } from "./rentReceipt";
 import { startReceiptEmailWorker } from "./receiptEmailWorker";
 import PDFDocument = require("pdfkit");
 import { passwordResetRoutes } from "./passwordReset";
+import { passwordSchema } from "./passwordPolicy";
 
 declare global {
     namespace Express {
@@ -41,6 +42,8 @@ declare global {
     }
 }
 
+const DUMMY_HASH = bcrypt.hashSync("not-a-real-password", 10);
+
 const renterSchema = z.object({
     name: z.string().trim().min(1),
     email: z.preprocess(
@@ -53,13 +56,45 @@ type RenterInput = z.infer<typeof renterSchema>
 
 const app = express();
 
+if (process.env.NODE_ENV === "production") {
+    app.set("trust proxy", 1);
+}
+
+const frontendOrigin = process.env.FRONTEND_URL || "http://localhost:5173";
+
+app.use(cors({
+    origin: frontendOrigin,
+    credentials: true
+}));
+
+app.use(function securityHeaders(_req, res, next) {
+    res.set({
+        "X-Content-Type-Options": "nosniff",
+        "X-Frame-Options": "DENY",
+        "Referrer-Policy": "no-referrer"
+    });
+
+    if (process.env.NODE_ENV === "production") {
+        res.set("Strict-Transport-Security", "max-age=15552000; includeSubDomains");
+    }
+
+    next();
+});
+
+app.use(function requireTrustedOrigin(req, res, next) {
+    const origin = req.get("Origin");
+    const isSafeMethod = ["GET", "HEAD", "OPTIONS"].includes(req.method);
+
+    if (isSafeMethod || origin === undefined || origin === frontendOrigin) {
+        return next();
+    }
+
+    return res.status(403).json({ error: "Untrusted origin" });
+});
+
 app.use(express.json());
 app.use(cookieParser());
 app.use("/auth", passwordResetRoutes);
-app.use(cors({
-    origin: process.env.FRONTEND_URL || "http://localhost:5173",
-    credentials: true
-}));
 
 async function requireOrganization(
     req: express.Request,
@@ -98,10 +133,6 @@ async function requireOrganization(
         return res.status(403).json({
             error: "You cannot switch organizations during this session"
         });
-    }
-
-    if (process.env.NODE_ENV === "production") {
-        app.set("trust proxy", 1)
     }
 
     const selectedOrganizationId =
@@ -246,7 +277,7 @@ app.get("/", function(req, res) {
 app.post("/auth/register", registrationRateLimiter, async function(req, res) {
     const result = z.object({
         email: z.string().trim().email().max(254),
-        password: z.string().min(1).max(72),
+        password: passwordSchema,
         workspaceType: z.enum(["PERSONAL", "COMPANY"]).default("PERSONAL"),
         companyName: z.string().trim().min(1).max(120).optional()
     }).safeParse(req.body);
@@ -661,16 +692,16 @@ app.post("/auth/login", loginRateLimiter, async function(req, res) {
             }
         });
 
-        if (!user) {
+        const passwordMatches = await bcrypt.compare(
+            result.data.password,
+            user?.passwordHash ?? DUMMY_HASH
+        );
+
+        if (!user || !passwordMatches) {
             return res.status(401).json({
                 error: "Invalid email or password"
             });
         }
-
-        const passwordMatches = await bcrypt.compare(
-            result.data.password,
-            user.passwordHash
-        );
 
         if (!passwordMatches) {
             return res.status(401).json({
@@ -1833,7 +1864,7 @@ app.post(
 
         if (!result.success) {
             return res.status(400).json({
-                error: "A valid renter name is required"
+                error: "Enter a renter name and a valid receipt email address, or leave the email blank."
             });
         }
 
@@ -1854,7 +1885,7 @@ app.post(
             console.error("Could not create renter:", error);
 
             return res.status(500).json({
-                error: "Enter a renter name and a valid receipt email address, or leave the email blank."
+                error: "Could not create renter"
             });
         }
     }
@@ -1889,7 +1920,7 @@ app.patch(
 
         if (!result.success) {
             return res.status(400).json({
-                error: "A valid renter name is required"
+                error: "Enter a renter name and a valid receipt email address, or leave the email blank."
             });
         }
 
@@ -1927,7 +1958,7 @@ app.patch(
             console.error("Could not update renter:", error);
 
             return res.status(500).json({
-                error: "Enter a renter name and a valid receipt email address, or leave the email blank."
+                error: "Could not update renter"
             });
         }
     }
@@ -2655,9 +2686,6 @@ app.get(
                 })
             });
 
-            return res.json({
-                data: payments
-            });
         } catch (error) {
             console.error("Could not load payments:", error);
 

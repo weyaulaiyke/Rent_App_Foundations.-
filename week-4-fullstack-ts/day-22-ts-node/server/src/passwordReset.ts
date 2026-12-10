@@ -4,6 +4,7 @@ import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
 import { brandedEmail, gmailSender } from "./gmail";
 import prisma from "./prisma";
+import { passwordSchema } from "./passwordPolicy";
 
 const bcrypt = require("bcrypt");
 
@@ -18,9 +19,7 @@ const requestSchema = z.object({
 
 const resetSchema = requestSchema.extend({
     code: z.string().trim().regex(/^\d{6}$/),
-    password: z.string().min(1).max(72).refine(
-        value => Buffer.byteLength(value, "utf8") <= 72
-    )
+    password: passwordSchema
 });
 
 const limiter = rateLimit({
@@ -38,7 +37,7 @@ const invalidCode = {
 passwordResetRoutes.post("/forgot-password", limiter, async (req, res) => {
     const result = requestSchema.safeParse(req.body);
     if (!result.success) {
-        return res.status(400).json({ error: "Enter a valid email address." });
+        return res.status(400).json({error: "Enter your email, six-digit reset code and a password of 8 to 72 characters."});
     }
 
     const email = result.data.email.toLowerCase();
@@ -50,7 +49,6 @@ passwordResetRoutes.post("/forgot-password", limiter, async (req, res) => {
             email,
             OR: [
                 { passwordResetExpiresAt: null },
-                // Older releases stored an unprefixed hash for a reset link.
                 { NOT: { passwordResetHash: { startsWith: "code:" } } },
                 {
                     passwordResetExpiresAt: {

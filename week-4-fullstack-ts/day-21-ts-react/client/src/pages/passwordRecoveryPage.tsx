@@ -31,6 +31,11 @@ export default function PasswordRecoveryPage({ reset }: { reset: boolean }) {
             return;
         }
 
+        if (reset && password.length < 8) {
+            setError("Use a password of at least 8 characters.");
+            return;
+        }
+
         if (reset && new TextEncoder().encode(password).length > 72) {
             setError("Use a password of up to 72 bytes.");
             return;
