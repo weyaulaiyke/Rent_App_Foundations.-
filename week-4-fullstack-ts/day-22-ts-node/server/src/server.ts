@@ -703,12 +703,6 @@ app.post("/auth/login", loginRateLimiter, async function(req, res) {
             });
         }
 
-        if (!passwordMatches) {
-            return res.status(401).json({
-                error: "Invalid email or password"
-            });
-        }
-
         if (user.emailVerifiedAt === null) {
             return res.status(403).json({
                 error: "Verify your email address before signing in",

@@ -87,7 +87,7 @@ passwordResetRoutes.post("/reset-password", limiter, async (req, res) => {
     const result = resetSchema.safeParse(req.body);
     if (!result.success) {
         return res.status(400).json({
-            error: "Enter your email, six-digit reset code and a password of up to 72 bytes."
+            error:"Enter your email, six-digit reset code and a password of 8 to 72 characters."
         });
     }
 
