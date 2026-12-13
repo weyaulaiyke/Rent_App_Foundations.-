@@ -427,3 +427,16 @@
 .remote-auth-form>.remote-auth-link {
     align-self: center;
 }
+
+.remote-auth-consent {
+    margin: 0;
+    font-size: 0.85rem;
+    line-height: 1.5;
+    opacity: 0.8;
+}
+
+.remote-auth-consent a {
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}

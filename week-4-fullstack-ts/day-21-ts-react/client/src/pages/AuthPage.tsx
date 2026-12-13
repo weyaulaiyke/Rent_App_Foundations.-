@@ -499,6 +499,20 @@ function AuthPage({
                         type="submit"
                         disabled={busy}
                     >
+                        {isRegister && (
+                        <p className="remote-auth-consent">
+                            By creating an account, you agree to the{" "}
+                            <Link to="/terms" target="_blank" rel="noreferrer">
+                                Terms of Service
+                            </Link>{" "}
+                            and acknowledge the{" "}
+                            <Link to="/privacy" target="_blank" rel="noreferrer">
+                                Privacy Policy
+                            </Link>
+                            .
+                        </p>
+                    )}
+                    
                         {busy
                             ? isRegister
                                 ? "Creating account…"
