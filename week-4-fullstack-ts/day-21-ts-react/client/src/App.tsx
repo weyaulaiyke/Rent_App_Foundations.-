@@ -11,6 +11,8 @@ import MaintenancePage from "./pages/MaintenancePage";
 import SettingsPage from "./pages/SettingsPage";
 import CompanyDashboardPage from "./pages/CompanyDashboardPage";
 import VerifyEmailPage from "./pages/VerifyEmailPage";
+import PrivacyPolicyPage from "./pages/PrivacyPolicyPage";
+import TermsOfServicePage from "./pages/TermsOfServicePage";
 
 import { Routes, Route, useLocation } from "react-router-dom";
 
@@ -28,7 +30,9 @@ function App() {
         "/register",
         "/verify-email",
         "/forgot-password",
-        "/reset-password"
+        "/reset-password",
+        "/privacy",
+        "/terms"
     ].includes(pathname);
     const auth = useContext(AuthContext);
 if (!auth) throw new Error("AuthProvider missing");
@@ -102,6 +106,8 @@ const { user } = auth;
                     <Route path="/verify-email"element={<VerifyEmailPage />}/>
                     <Route path="*" element={<p>Page not found</p>}/>
                     <Route path="/settings" element={<ProtectedRoute><SettingsPage/></ProtectedRoute>}/>
+                    <Route path="/privacy" element={<PrivacyPolicyPage />} />
+                    <Route path="/terms" element={<TermsOfServicePage />} />
                 </Routes>
             </main>
         </>

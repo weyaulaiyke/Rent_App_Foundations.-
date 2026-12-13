@@ -1,0 +1,52 @@
+/* Two classes on purpose: this must beat the single-class .remote-auth-card
+   rule from AuthPage.css so the card is wide enough for long text. */
+
+.remote-auth-card.remote-legal-card {
+    width: 100%;
+    max-width: 760px;
+    text-align: left;
+}
+
+.remote-legal-meta {
+    margin: 0 0 1.75rem;
+    font-size: 0.9rem;
+    opacity: 0.7;
+}
+
+.remote-legal-body {
+    line-height: 1.7;
+}
+
+.remote-legal-body h2 {
+    margin: 2rem 0 0.5rem;
+    font-size: 1.15rem;
+    line-height: 1.3;
+}
+
+.remote-legal-body p,
+.remote-legal-body ul {
+    margin: 0 0 1rem;
+}
+
+.remote-legal-body ul {
+    padding-left: 1.25rem;
+}
+
+.remote-legal-body li {
+    margin-bottom: 0.4rem;
+}
+
+.remote-legal-body a {
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+.remote-legal-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.5rem;
+    margin-top: 2rem;
+    padding-top: 1.25rem;
+    border-top: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+}
