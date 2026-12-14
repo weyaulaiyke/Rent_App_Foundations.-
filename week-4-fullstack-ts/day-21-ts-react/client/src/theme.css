@@ -1,58 +1,75 @@
 :root {
-    --app-bg: #f4f6f5;
-    --app-surface: #ffffff;
-    --app-surface-alt: #f1f5f2;
-    --app-text: #19362f;
-    --app-muted: #65766d;
-    --app-border: #dce5df;
-    --app-accent: #c7a869;
-    --app-field-bg: #ffffff;
-    --app-brand: #236452;
-    --app-brand-hover: #1b4e40;
-    --app-on-brand: #ffffff;
-    --app-link: #18473a;
-    --app-link-hover: #2e7663;
-    --app-hover: #f8fbf9;
-    --app-focus: #2d7765;
-    --app-focus-ring: #2d776529;
-    --app-success: #23704b;
-    --app-danger: #b13e3e;
-    --app-danger-action: #b64b49;
-    --app-danger-action-hover: #943b39;
-    --app-cancel: #e1e9e5;
-    --app-success-bg: #edf5ee;
-    --app-success-border: #c5d9c8;
-    --app-error-bg: #fff2ee;
-    --app-error-border: #e5c3b8;
-    --app-shadow: 0 2px 8px #1530270a;
+    --font-ui: "Hanken Grotesk", Inter, "Segoe UI", Arial, sans-serif;
+    --font-display: "Newsreader", "Iowan Old Style", Georgia, serif;
+    --radius: 3px;
+    --app-bg: #ecede8;
+    --app-surface: #f8f8f4;
+    --app-surface-alt: #e3e5de;
+    --app-field-bg: #fbfbf8;
+    --app-text: #11261f;
+    --app-muted: #5a6860;
+    --app-border: #cfd4ca;
+    --app-hover: #eef0ea;
+    --app-accent: #9a7b38;
+    --app-brand: #143d32;
+    --app-brand-hover: #0e2e26;
+    --app-on-brand: #f5f2e8;
+    --app-link: #143d32;
+    --app-link-hover: #735a22;
+    --app-focus: #9a7b38;
+    --app-focus-ring: #9a7b3833;
+    --app-success: #1f6b47;
+    --app-danger: #a33a33;
+    --app-danger-action: #8f3a34;
+    --app-danger-action-hover: #732e29;
+    --app-cancel: #dcdfd7;
+    --app-success-bg: #e7efe8;
+    --app-success-border: #bfd2c3;
+    --app-error-bg: #f7ebe7;
+    --app-error-border: #e0c3b9;
+    --app-shadow: none;
 }
 
 :root[data-theme="dark"] {
-    --app-bg: #0e1c18;
-    --app-surface: #182d26;
-    --app-surface-alt: #21382f;
-    --app-text: #e5eee9;
-    --app-muted: #adc0b7;
-    --app-border: #364e45;
-    --app-accent: #d3b478;
-    --app-field-bg: #12241f;
-    --app-brand: #26745e;
-    --app-brand-hover: #2b8068;
-    --app-link: #9ad6b9;
-    --app-link-hover: #c2ebd3;
-    --app-hover: #203a30;
-    --app-focus: #91cbb0;
-    --app-focus-ring: #91cbb029;
-    --app-success: #91d9aa;
-    --app-danger: #ffaaa0;
-    --app-danger-action: #b94744;
-    --app-danger-action-hover: #a53e3b;
-    --app-cancel: #30483d;
-    --app-success-bg: #163b2b;
-    --app-success-border: #366b4a;
-    --app-error-bg: #402521;
-    --app-error-border: #75473f;
-    --app-shadow: 0 2px 10px #00000026;
+    --app-bg: #0a1411;
+    --app-surface: #101c17;
+    --app-surface-alt: #162620;
+    --app-field-bg: #0c1713;
+    --app-text: #e9ede5;
+    --app-muted: #9aa89f;
+    --app-border: #263831;
+    --app-hover: #15251e;
+    --app-accent: #c4a45e;
+    --app-brand: #1f5c49;
+    --app-brand-hover: #276f58;
+    --app-on-brand: #f5f2e8;
+    --app-link: #d0b57a;
+    --app-link-hover: #e6d09b;
+    --app-focus: #c4a45e;
+    --app-focus-ring: #c4a45e33;
+    --app-success: #8fd3a6;
+    --app-danger: #f0a79d;
+    --app-danger-action: #a8433e;
+    --app-danger-action-hover: #8f3733;
+    --app-cancel: #22332c;
+    --app-success-bg: #12281e;
+    --app-success-border: #2f5a42;
+    --app-error-bg: #331e1b;
+    --app-error-border: #6a403a;
+    --app-shadow: none;
+}
+
+
+/* Base */
+
+:root,
+body {
+    font-family: var(--font-ui);
+}
+
+::selection {
+    background: var(--app-accent);
+    color: #0d2a23;
 }
 
 
@@ -71,6 +88,34 @@ body,
     color: var(--app-text);
 }
 
+.dashboard-heading,
+.dashbord-heading,
+.archived-page h1,
+.remote-legal-body h2,
+.occupancy-panel h2,
+.quick-actions h2 {
+    font-family: var(--font-display);
+    font-weight: 500;
+    letter-spacing: -0.015em;
+}
+
+.dashboard-heading,
+.dashbord-heading {
+    margin-bottom: 28px;
+    font-size: 34px;
+}
+
+.occupancy-panel h2,
+.quick-actions h2 {
+    font-size: 20px;
+}
+
+@media (min-width: 901px) {
+    .main-content {
+        padding: 44px 56px 64px;
+    }
+}
+
 .card,
 .occupancy-panel,
 .quick-actions,
@@ -81,11 +126,29 @@ body,
 .payment-form,
 .unit-form {
     background: var(--app-surface);
-    border-color: var(--app-border);
+    border: 1px solid var(--app-border);
+    border-radius: var(--radius);
     box-shadow: var(--app-shadow);
 }
 
-.card h3,
+.card {
+    padding: 22px 24px;
+    box-shadow: inset 0 1px 0 var(--app-accent);
+}
+
+.card:hover {
+    transform: none;
+    box-shadow: inset 0 1px 0 var(--app-accent);
+}
+
+.card h3 {
+    color: var(--app-muted);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+}
+
 .property-card p,
 .occupancy-panel>p,
 .quick-actions>p,
@@ -102,12 +165,26 @@ body,
     color: var(--app-text);
 }
 
-.card:hover {
-    box-shadow: var(--app-shadow);
+.card p {
+    font-family: var(--font-display);
+    font-size: 36px;
+    font-weight: 500;
+    letter-spacing: -0.02em;
+    line-height: 1.1;
+    font-variant-numeric: lining-nums tabular-nums;
+}
+
+.unit-card p {
+    font-family: var(--font-display);
+    font-size: 20px;
+    font-weight: 500;
 }
 
 .property-card a {
     color: var(--app-link);
+    font-family: var(--font-display);
+    font-size: 24px;
+    font-weight: 500;
 }
 
 .property-card a:hover {
@@ -119,6 +196,8 @@ body,
     background: var(--app-surface);
     color: var(--app-text);
     border-color: var(--app-border);
+    border-radius: var(--radius);
+    font-weight: 600;
 }
 
 .quick-actions a:hover,
@@ -126,8 +205,109 @@ body,
     background: var(--app-surface-alt);
 }
 
+.welcome-banner {
+    padding: 28px 32px;
+    border: 1px solid #c4a45e59;
+    border-radius: var(--radius);
+    background: #0f2f27;
+}
+
 .main-content .welcome-banner h2 {
+    color: #f5f2e8;
+    font-family: var(--font-display);
+    font-size: 26px;
+    font-weight: 500;
+    letter-spacing: -0.01em;
+}
+
+.welcome-banner p {
+    color: #b9c9c0;
+    font-size: 14px;
+}
+
+
+/* Sidebar */
+
+.sidebar {
+    background: #0d2a23;
+}
+
+:root[data-theme="dark"] .sidebar {
+    background: #08110e;
+    border-right: 1px solid var(--app-border);
+}
+
+.sidebar-brand {
+    border-bottom-color: #c4a45e47;
+}
+
+.sidebar-brand h2,
+.sidebar .sidebar-brand h2 {
+    font-family: var(--font-display);
+    font-size: 17px;
+    font-weight: 500;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+}
+
+.sidebar-brand p {
+    color: #9fb5ab;
+    font-size: 9.5px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+}
+
+.sidebar-brand .remote-brand-mark {
+    border: 1px solid #c4a45e;
+    border-radius: var(--radius);
+    background: transparent;
+    color: #c4a45e;
+    font-family: var(--font-display);
+    font-weight: 500;
+}
+
+.sidebar nav a,
+.sidebar nav .logout-button {
+    border-left: 2px solid transparent;
+    border-radius: 0;
+    color: #c8d3cc;
+    letter-spacing: 0.01em;
+}
+
+.sidebar nav a:hover,
+.sidebar nav .logout-button:hover {
+    background: #ffffff0d;
     color: #ffffff;
+}
+
+.sidebar nav a.active {
+    border-left-color: #c4a45e;
+    background: #c4a45e14;
+    color: #f5f2e8;
+    font-weight: 600;
+}
+
+.sidebar nav a:focus-visible,
+.sidebar nav .logout-button:focus-visible {
+    outline-color: #c4a45e;
+}
+
+.sidebar-account {
+    border-radius: var(--radius);
+    background: #ffffff0a;
+}
+
+.sidebar-avatar {
+    border-radius: var(--radius);
+    background: #c4a45e;
+    color: #0d2a23;
+    font-family: var(--font-display);
+}
+
+.sidebar-footer .logout-button {
+    border: 1px solid #ffffff2e;
+    border-radius: var(--radius);
+    background: transparent;
 }
 
 
@@ -142,14 +322,28 @@ table,
     box-shadow: var(--app-shadow);
 }
 
+.renters-table,
+.payments-table,
+.arrears-table {
+    border: 1px solid var(--app-border);
+}
+
 th,
 td {
     border-bottom-color: var(--app-border);
 }
 
+td {
+    font-variant-numeric: tabular-nums;
+}
+
 table thead th {
-    background: var(--app-surface-alt);
+    border-bottom: 1px solid var(--app-text);
+    background: transparent;
     color: var(--app-muted);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
 }
 
 table tbody tr:hover {
@@ -174,6 +368,7 @@ textarea {
     background: var(--app-field-bg);
     color: var(--app-text);
     border-color: var(--app-border);
+    border-radius: var(--radius);
 }
 
 input::placeholder,
@@ -187,6 +382,16 @@ select:focus,
 textarea:focus {
     border-color: var(--app-focus);
     box-shadow: 0 0 0 3px var(--app-focus-ring);
+}
+
+form button[type="submit"],
+.btn-restore,
+.btn-edit,
+.btn-delete,
+.btn-cancel {
+    border-radius: var(--radius);
+    font-weight: 600;
+    letter-spacing: 0.02em;
 }
 
 form button[type="submit"],
@@ -219,67 +424,113 @@ form button[type="submit"]:hover,
 .archived-page .empty-state {
     background: var(--app-surface);
     border-color: var(--app-border);
+    border-radius: var(--radius);
     color: var(--app-muted);
 }
 
 
 /* Login and signup */
 
-:root[data-theme="dark"] .remote-auth-page {
+.remote-auth-page {
     --remote-auth-green: var(--app-text);
     --remote-auth-gold: var(--app-accent);
     --remote-auth-muted: var(--app-muted);
-    background: radial-gradient( ellipse at 10% 5%, #203e31, transparent 45%), var(--app-bg);
+    background: var(--app-bg);
+    font-family: var(--font-ui);
 }
 
-:root[data-theme="dark"] .remote-auth-page .remote-auth-card {
+.remote-auth-page .remote-auth-card {
+    border: 1px solid var(--app-border);
+    border-radius: 4px;
     background: var(--app-surface);
-    border-color: var(--app-border);
-    box-shadow: var(--app-shadow);
+    box-shadow: none;
 }
 
-:root[data-theme="dark"] .remote-auth-page .remote-auth-input {
+@media (min-width: 481px) {
+    .remote-auth-page .remote-auth-card {
+        padding: 48px 44px;
+    }
+}
+
+.remote-auth-page .remote-auth-brand-mark {
+    border: 1px solid var(--app-accent);
+    border-radius: var(--radius);
+    background: transparent;
+    color: var(--app-accent);
+    font-family: var(--font-display);
+    font-weight: 500;
+}
+
+.remote-auth-page .remote-auth-brand-name {
+    font-family: var(--font-display);
+    font-size: 16px;
+    font-weight: 500;
+    letter-spacing: 0.24em;
+}
+
+.remote-auth-page .remote-auth-heading {
+    font-family: var(--font-display);
+    font-size: clamp(30px, 5vw, 36px);
+    font-weight: 500;
+    letter-spacing: -0.015em;
+}
+
+.remote-auth-page .remote-auth-label {
+    color: var(--app-muted);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.remote-auth-page .remote-auth-input {
     background: var(--app-field-bg);
     color: var(--app-text);
     border-color: var(--app-border);
+    border-radius: var(--radius);
 }
 
-:root[data-theme="dark"] .remote-auth-page .remote-auth-input::placeholder {
+.remote-auth-page .remote-auth-input::placeholder {
     color: var(--app-muted);
 }
 
-:root[data-theme="dark"] .remote-auth-page .remote-auth-input:focus {
+.remote-auth-page .remote-auth-input:focus {
     border-color: var(--app-focus);
+    outline: 2px solid var(--app-focus-ring);
+    outline-offset: 1px;
 }
 
-:root[data-theme="dark"] .remote-auth-page .remote-auth-brand-mark {
-    background: #153f37;
-    color: var(--app-accent);
+.remote-auth-page .remote-auth-workspace-option {
+    border-radius: var(--radius);
 }
 
-:root[data-theme="dark"] .remote-auth-page .remote-auth-submit {
+.remote-auth-page .remote-auth-submit {
     background: var(--app-brand);
     border-color: var(--app-brand);
+    border-radius: var(--radius);
     color: var(--app-on-brand);
+    letter-spacing: 0.03em;
 }
 
-:root[data-theme="dark"] .remote-auth-page .remote-auth-submit:hover:not(:disabled) {
+.remote-auth-page .remote-auth-submit:hover:not(:disabled) {
     background: var(--app-brand-hover);
 }
 
-:root[data-theme="dark"] .remote-auth-page .remote-auth-footer {
+.remote-auth-page .remote-auth-footer {
     border-color: var(--app-border);
 }
 
-:root[data-theme="dark"] .remote-auth-page .remote-auth-notice {
+.remote-auth-page .remote-auth-notice {
     background: var(--app-success-bg);
     border-color: var(--app-success-border);
+    border-radius: var(--radius);
     color: var(--app-success);
 }
 
-:root[data-theme="dark"] .remote-auth-page .remote-auth-error {
+.remote-auth-page .remote-auth-error {
     background: var(--app-error-bg);
     border-color: var(--app-error-border);
+    border-radius: var(--radius);
     color: var(--app-danger);
 }
 
@@ -302,7 +553,7 @@ form button[type="submit"]:hover,
     margin: 0;
     padding: 8px 10px;
     border: 1px solid var(--app-border);
-    border-radius: 8px;
+    border-radius: var(--radius);
     background: var(--app-surface);
     color: var(--app-text);
     font: inherit;
@@ -354,7 +605,7 @@ form button[type="submit"]:hover,
     margin: 0;
     padding: 8px;
     border: 1px solid var(--app-border);
-    border-radius: 10px;
+    border-radius: var(--radius);
     background: var(--app-surface);
     color: var(--app-text);
     box-shadow: 0 8px 24px #00000026;
@@ -377,7 +628,7 @@ form button[type="submit"]:hover,
     min-height: 40px;
     margin: 0;
     padding: 8px;
-    border-radius: 6px;
+    border-radius: var(--radius);
     color: var(--app-text);
     font-size: 13px;
     cursor: pointer;
@@ -477,21 +728,8 @@ form button[type="submit"]:hover,
     }
 }
 
-:root[data-theme="dark"] {
-    --app-bg: #121416;
-    --app-surface: #1c1f23;
-    --app-surface-alt: #262a30;
-    --app-field-bg: #171a1f;
-    --app-text: #eef0f3;
-    --app-muted: #aeb5bf;
-    --app-border: #39404a;
-    --app-hover: #2a3038;
-    --app-cancel: #333a44;
-}
 
-:root[data-theme="dark"] .remote-auth-page {
-    background: var(--app-bg);
-}
+/* Startup and page loader */
 
 .remote-startup {
     position: fixed;
@@ -502,7 +740,8 @@ form button[type="submit"]:hover,
     gap: 16px;
     background: var(--app-bg);
     color: var(--app-text);
-    font: 600 1rem system-ui, sans-serif;
+    font: 500 0.95rem var(--font-ui);
+    letter-spacing: 0.04em;
 }
 
 .remote-startup-mark {
@@ -524,7 +763,7 @@ form button[type="submit"]:hover,
     inset: -5px;
     border-radius: 50%;
     pointer-events: none;
-    background: conic-gradient( from 0deg, transparent 0deg 100deg, var(--app-brand) 235deg, #42c995 320deg, #82efbd 355deg, transparent 360deg);
+    background: conic-gradient( from 0deg, transparent 0deg 100deg, var(--app-accent) 235deg, color-mix(in srgb, var(--app-accent) 55%, #ffffff) 355deg, transparent 360deg);
     -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
     mask: radial-gradient(closest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
     animation: remote-startup-spin 1s linear infinite;
@@ -548,6 +787,9 @@ form button[type="submit"]:hover,
     min-height: 60svh;
 }
 
+
+/* Renter payment row */
+
 .renters-table .renter-payment-row>td {
     background: var(--app-surface-alt);
     padding-block: 12px;
@@ -564,11 +806,12 @@ form button[type="submit"]:hover,
     min-height: 44px;
     padding: 10px 16px;
     border: 0;
-    border-radius: 8px;
+    border-radius: var(--radius);
     background: var(--app-brand);
     color: var(--app-on-brand);
     font: inherit;
     font-weight: 600;
+    letter-spacing: 0.02em;
     cursor: pointer;
 }
 
@@ -592,7 +835,7 @@ form button[type="submit"]:hover,
     min-width: 0;
     padding: 10px 12px;
     border: 1px solid var(--app-border);
-    border-radius: 8px;
+    border-radius: var(--radius);
     background: var(--app-field-bg);
     color: var(--app-text);
 }
