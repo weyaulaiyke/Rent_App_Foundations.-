@@ -20,6 +20,8 @@ import DashboardPage from "./pages/DashboardPage";
 import PropertiesPage from "./pages/PropertiesPage";
 import PropertyPage from "./pages/PropertyPage";
 import RentersPage from "./pages/RentersPage";
+import InvitationsPage from "./pages/InvitationsPage";
+import AcceptInvitationPage from "./pages/AcceptInvitationPage";
 
 import Sidebar from "./components/Sidebar";
 
@@ -88,6 +90,18 @@ const { user } = auth;
                     <Route path="/arrears" element={<ProtectedRoute>
                         <ArrearsPage/>
                     </ProtectedRoute>} 
+                    />
+                    <Route
+                        path="/invitations"
+                        element={
+                        <ProtectedRoute>
+                            <InvitationsPage />
+                        </ProtectedRoute>
+                        }
+                    />
+                    <Route
+                        path="/accept-invitation"
+                        element={<AcceptInvitationPage />}
                     />
                     <Route path="/maintenance" element={<ProtectedRoute><MaintenancePage/></ProtectedRoute>}/>
                     <Route path="/register" element={<RegisterPage/>}/>

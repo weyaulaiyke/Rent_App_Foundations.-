@@ -3,7 +3,7 @@ import {
     useState,
     type FormEvent
 } from "react";
-import { Link, Navigate, useNavigate } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import AuthContext, {
     type AuthUser,
     type WorkspaceType
@@ -59,6 +59,19 @@ function AuthPage({
 }) {
     const auth = useContext(AuthContext);
     const navigate = useNavigate();
+
+    const location = useLocation();
+
+    const requestedPath = (
+        location.state as { from?: unknown } | null
+    )?.from;
+
+const redirectTo =
+    typeof requestedPath === "string" &&
+    requestedPath.startsWith("/") &&
+    !requestedPath.startsWith("//")
+        ? requestedPath
+        : null;
 
     const [mode, setMode] = useState<Mode>(initialMode);
     const [workspaceType, setWorkspaceType] =
@@ -208,9 +221,10 @@ function AuthPage({
             setUser(result.user);
     
             navigate(
-                result.user.workspaceType === "COMPANY"
-                    ? "/company"
-                    : "/",
+                redirectTo ??
+                    (result.user.workspaceType === "COMPANY"
+                        ? "/company"
+                        : "/"),
                 {
                     replace: true
                 }
@@ -232,9 +246,10 @@ function AuthPage({
         return (
             <Navigate
                 to={
-                    user.workspaceType === "COMPANY"
+                    redirectTo ??
+                    (user.workspaceType === "COMPANY"
                         ? "/company"
-                        : "/"
+                        : "/")
                 }
                 replace
             />

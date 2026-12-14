@@ -93,7 +93,7 @@ function DashboardPage ({
         paymentsLoading ||
         maintenanceLoading
     ) {
-        return <PageLoader label={`Loading${title}...`}/>;
+        return <PageLoader label= {`Loading${title}...`}/>;
     }
 
     if (

@@ -20,6 +20,7 @@ import {
 } from "./leaseCredits";
 import {
     createLoginSession,
+    switchLoginSession,
     setSessionCookie,
     clearSessionCookie
 } from "./sessions";
@@ -29,6 +30,7 @@ import { startReceiptEmailWorker } from "./receiptEmailWorker";
 import PDFDocument = require("pdfkit");
 import { passwordResetRoutes } from "./passwordReset";
 import { passwordSchema } from "./passwordPolicy";
+import { createHash, randomBytes } from "node:crypto";
 
 declare global {
     namespace Express {
@@ -1042,6 +1044,157 @@ app.get("/auth/me", requireAuth, async function(req, res) {
     }
 });
 
+
+app.post(
+    "/auth/switch-workspace",
+    requireAuth,
+    async function(req, res) {
+        const userId = req.userId;
+        const sessionId = req.sessionId;
+
+        if (!userId || !sessionId) {
+            return res.status(401).json({
+                error: "Authentication required"
+            });
+        }
+
+        const result = z.object({
+            organizationId: z.number().int().positive()
+        }).safeParse(req.body);
+
+        if (!result.success) {
+            return res.status(400).json({
+                error: "A valid organization ID is required"
+            });
+        }
+
+        try {
+            const membership =
+                await prisma.organizationMembership.findFirst({
+                    where: {
+                        userId,
+                        organizationId: result.data.organizationId
+                    },
+                    include: {
+                        user: true,
+                        organization: true
+                    }
+                });
+
+            if (!membership) {
+                return res.status(403).json({
+                    error: "You do not belong to this organization"
+                });
+            }
+
+            const token = await switchLoginSession({
+                userId,
+                sessionId,
+                organizationId: membership.organizationId
+            });
+
+            if (!token) {
+                return res.status(401).json({
+                    error: "Your session has expired. Please sign in again."
+                });
+            }
+
+            setSessionCookie(res, token);
+
+            return res.json({
+                message: "Workspace switched successfully",
+                user: {
+                    id: membership.user.id,
+                    email: membership.user.email,
+                    organizationId: membership.organizationId,
+                    organizationName: membership.organization.name,
+                    workspaceType: membership.organization.workspaceType,
+                    role: membership.role
+                }
+            });
+
+        } catch (error) {
+            console.error("Workspace switching failed:", error);
+
+            return res.status(500).json({
+                error: "Could not switch workspace"
+            });
+        }
+    }
+);
+
+app.get("/invitations/preview", async function(req, res) {
+    const token = req.query.token;
+
+    if (
+        typeof token !== "string" ||
+        !/^[a-f0-9]{64}$/i.test(token)
+    ) {
+        return res.status(400).json({
+            error: "A valid invitation token is required"
+        });
+    }
+
+    try {
+        const tokenHash = createHash("sha256")
+            .update(token)
+            .digest("hex");
+
+        const invitation =
+            await prisma.organizationInvitation.findUnique({
+                where: { tokenHash },
+                include: {
+                    organization: {
+                        select: {
+                            id: true,
+                            name: true
+                        }
+                    }
+                }
+            });
+
+        if (!invitation) {
+            return res.status(404).json({
+                error: "Invitation not found"
+            });
+        }
+
+        const unavailable =
+            invitation.expiresAt <= new Date() ||
+            invitation.acceptedAt !== null ||
+            invitation.declinedAt !== null ||
+            invitation.revokedAt !== null;
+
+        if (unavailable) {
+            return res.status(410).json({
+                error: "This invitation has expired or is no longer available"
+            });
+        }
+
+        const [localPart = "", domain] = invitation.email.split("@");
+
+        const maskedEmail = domain
+            ? `${localPart.slice(0, 1)}***@${domain}`
+            : "***";
+
+            return res.json({
+                invitation: {
+                    id: invitation.id,
+                    organizationName: invitation.organization.name,
+                    role: invitation.role,
+                    email: maskedEmail,
+                    expiresAt: invitation.expiresAt
+                }
+            });
+    } catch (error) {
+        console.error("Invitation preview failed:", error);
+
+        return res.status(500).json({
+            error: "Could not load invitation"
+        });
+    }
+});
+
 app.post("/organizations", requireAuth, async function(req, res){
     const userId = req.userId;
 
@@ -1128,6 +1281,623 @@ app.get("/organizations", requireAuth, async function(req, res){
         });
     }
 });
+
+app.get(
+    "/invitations/pending",
+    requireAuth,
+    async function(req, res) {
+        const userId = req.userId;
+
+    if (!userId) {
+        return res.status(401).json({
+            error: "Authentication required"
+        });
+    }
+
+try {
+    const user = await prisma.user.findUnique({
+        where: { id: userId },
+        select: { email: true }
+    });
+
+    if (!user) {
+        return res.status(404).json({
+            error: "User not found"
+        });
+    }
+
+    const invitations = await prisma.organizationInvitation.findMany({
+        where: {
+            email: {
+                equals: user.email,
+                mode: "insensitive"
+            },
+            acceptedAt: null,
+            declinedAt: null,
+            revokedAt: null,
+            expiresAt: {
+                gt: new Date()
+            }
+        },
+        select: {
+            id: true,
+            email: true,
+            role: true,
+            expiresAt: true,
+            createdAt: true,
+            organization: {
+                select: {
+                    id: true,
+                    name: true
+                }
+            }
+        },
+        orderBy: {
+            createdAt: "desc"
+        }
+    });
+
+        return res.json({ invitations });
+
+        } catch (error) {
+            console.error("Error fetching pending invitations:", error);
+
+            return res.status(500).json({
+                error: "Failed to fetch invitations"
+            });
+        }
+    }
+);
+
+app.post(
+    "/organizations/invitations",
+    requireAuth,
+    requireOrganization,
+    requireOrganizationRoles("OWNER"),
+    async function(req, res) {
+        const userId = req.userId;
+        const organizationId = req.organizationId;
+
+        if (userId === undefined) {
+            return res.status(401).json({
+                error: "Authentication required"
+            });
+        }
+
+        if (organizationId === undefined) {
+            return res.status(403).json({
+                error: "Organization access required"
+            });
+        }
+
+        const result = z.object({
+            email: z.string().trim().email().max(254),
+            role: z.enum(["PROPERTY_MANAGER", "STAFF"])
+        }).safeParse(req.body);
+
+        if (!result.success) {
+            return res.status(400).json({
+                error: "A valid email and organization role are required"
+            });
+        }
+
+        const email = result.data.email.toLowerCase();
+
+        try {
+            const existingMembership =
+                await prisma.organizationMembership.findFirst({
+                    where: {
+                        organizationId,
+                        user: {
+                            email
+                        }
+                    }
+                });
+
+            if (existingMembership) {
+                return res.status(409).json({
+                    error: "This user already belongs to the organization"
+                });
+            }
+
+            const now = new Date();
+
+            const existingInvitation =
+                await prisma.organizationInvitation.findFirst({
+                    where: {
+                        organizationId,
+                        email,
+                        acceptedAt: null,
+                        declinedAt: null,
+                        revokedAt: null,
+                        expiresAt: {
+                            gt: now
+                        }
+                    }
+                });
+
+            if (existingInvitation) {
+                return res.status(409).json({
+                    error: "An active invitation already exists for this email"
+                });
+            }
+
+            const token = randomBytes(32).toString("hex");
+
+            const tokenHash = createHash("sha256")
+                .update(token)
+                .digest("hex");
+
+            const expiresAt = new Date(
+                Date.now() + 24 * 60 * 60 * 1000
+            );
+
+            const invitation =
+                await prisma.organizationInvitation.create({
+                    data: {
+                        organizationId,
+                        invitedById: userId,
+                        email,
+                        role: result.data.role,
+                        tokenHash,
+                        expiresAt
+                    },
+                    include: {
+                        organization: {
+                            select: {
+                                name: true
+                            }
+                        }
+                    }
+                });
+
+            const invitationUrl = new URL(
+                "/accept-invitation",
+                process.env.FRONTEND_URL || "http://localhost:5173"
+            );
+
+            invitationUrl.searchParams.set("token", token);
+
+            return res.status(201).json({
+                message: "Invitation created successfully",
+                invitation: {
+                    id: invitation.id,
+                    email: invitation.email,
+                    role: invitation.role,
+                    organization: invitation.organization.name,
+                    expiresAt: invitation.expiresAt,
+                    invitationUrl: invitationUrl.href
+                }
+            });
+
+        } catch (error) {
+            console.error("Invitation creation failed:", error);
+
+            return res.status(500).json({
+                error: "Could not create invitation"
+            });
+        }
+    }
+);
+
+app.post(
+    "/organizations/invitations",
+    requireAuth,
+    requireOrganization,
+    requireOrganizationRoles("OWNER"),
+    async function(req, res) {
+        const userId = req.userId;
+        const organizationId = req.organizationId;
+
+        if (userId === undefined) {
+            return res.status(401).json({
+                error: "Authentication required"
+            });
+        }
+
+        if (organizationId === undefined) {
+            return res.status(403).json({
+                error: "Organization access required"
+            });
+        }
+
+        const result = z.object({
+            email: z.string().trim().email().max(254),
+            role: z.enum(["PROPERTY_MANAGER", "STAFF"])
+        }).safeParse(req.body);
+
+        if (!result.success) {
+            return res.status(400).json({
+                error: "A valid email and organization role are required"
+            });
+        }
+
+        const email = result.data.email.toLowerCase();
+
+        try {
+            const existingMembership =
+                await prisma.organizationMembership.findFirst({
+                    where: {
+                        organizationId,
+                        user: {
+                            email
+                        }
+                    }
+                });
+
+            if (existingMembership) {
+                return res.status(409).json({
+                    error: "This user already belongs to the organization"
+                });
+            }
+
+            const now = new Date();
+
+            const existingInvitation =
+                await prisma.organizationInvitation.findFirst({
+                    where: {
+                        organizationId,
+                        email,
+                        acceptedAt: null,
+                        declinedAt: null,
+                        revokedAt: null,
+                        expiresAt: {
+                            gt: now
+                        }
+                    }
+                });
+
+            if (existingInvitation) {
+                return res.status(409).json({
+                    error: "An active invitation already exists for this email"
+                });
+            }
+
+            const token = randomBytes(32).toString("hex");
+
+            const tokenHash = createHash("sha256")
+                .update(token)
+                .digest("hex");
+
+            const expiresAt = new Date(
+                Date.now() + 24 * 60 * 60 * 1000
+            );
+
+            const invitation =
+                await prisma.organizationInvitation.create({
+                    data: {
+                        organizationId,
+                        invitedById: userId,
+                        email,
+                        role: result.data.role,
+                        tokenHash,
+                        expiresAt
+                    },
+                    include: {
+                        organization: {
+                            select: {
+                                name: true
+                            }
+                        }
+                    }
+                });
+
+            const invitationUrl = new URL(
+                "/accept-invitation",
+                process.env.FRONTEND_URL || "http://localhost:5173"
+            );
+
+            invitationUrl.searchParams.set("token", token);
+
+            return res.status(201).json({
+                message: "Invitation created successfully",
+                invitation: {
+                    id: invitation.id,
+                    email: invitation.email,
+                    role: invitation.role,
+                    organization: invitation.organization.name,
+                    expiresAt: invitation.expiresAt,
+                    invitationUrl: invitationUrl.href
+                }
+            });
+
+        } catch (error) {
+            console.error("Invitation creation failed:", error);
+
+            return res.status(500).json({
+                error: "Could not create invitation"
+            });
+        }
+    }
+);
+
+app.post(
+    "/invitations/accept",
+    requireAuth,
+    async function(req, res) {
+        const userId = req.userId;
+
+        if (userId === undefined) {
+            return res.status(401).json({
+                error: "Authentication required"
+            });
+        }
+
+        const result = z.object({
+            token: z.string().regex(/^[a-f0-9]{64}$/i)
+        }).safeParse(req.body);
+
+        if (!result.success) {
+            return res.status(400).json({
+                error: "A valid invitation token is required"
+            });
+        }
+
+        const tokenHash = createHash("sha256")
+            .update(result.data.token)
+            .digest("hex");
+
+        try {
+            const accepted = await prisma.$transaction(
+                async function(tx) {
+                    const user = await tx.user.findUnique({
+                        where: { id: userId },
+                        select: { email: true }
+                    });
+
+                    if (!user) {
+                        return null;
+                    }
+
+                    const invitation =
+                        await tx.organizationInvitation.findFirst({
+                            where: {
+                                tokenHash,
+                                email: user.email,
+                                acceptedAt: null,
+                                declinedAt: null,
+                                revokedAt: null,
+                                expiresAt: {
+                                    gt: new Date()
+                                }
+                            }
+                        });
+
+                    if (!invitation) {
+                        return null;
+                    }
+
+                    const claim =
+                        await tx.organizationInvitation.updateMany({
+                            where: {
+                                id: invitation.id,
+                                acceptedAt: null,
+                                declinedAt: null,
+                                revokedAt: null,
+                                expiresAt: {
+                                    gt: new Date()
+                                }
+                            },
+                            data: {
+                                acceptedAt: new Date()
+                            }
+                        });
+
+                    if (claim.count !== 1) {
+                        return null;
+                    }
+
+                    await tx.organizationMembership.create({
+                        data: {
+                            userId,
+                            organizationId: invitation.organizationId,
+                            role: invitation.role
+                        }
+                    });
+
+                    return {
+                        organizationId: invitation.organizationId,
+                        role: invitation.role
+                    };
+                }
+            );
+
+            if (!accepted) {
+                return res.status(400).json({
+                    error: "Invitation is invalid, expired, or unavailable"
+                });
+            }
+
+            return res.json({
+                message: "Invitation accepted successfully",
+                data: accepted
+            });
+
+        } catch (error) {
+            console.error("Invitation acceptance failed:", error);
+
+            return res.status(500).json({
+                error: "Could not accept invitation"
+            });
+        }
+    }
+);
+
+app.post(
+    "/invitations/:id/accept",
+    requireAuth,
+    async function(req, res) {
+        const userId = req.userId;
+
+        if (userId === undefined) {
+            return res.status(401).json({
+                error: "Authentication required"
+            });
+        }
+
+        const invitationId = Number(req.params.id);
+
+        if (!Number.isInteger(invitationId) || invitationId <= 0) {
+            return res.status(400).json({
+                error: "Invalid invitation ID"
+            });
+        }
+
+        try {
+            const accepted = await prisma.$transaction(async function(tx) {
+                const user = await tx.user.findUnique({
+                    where: { id: userId },
+                    select: { email: true }
+                });
+
+                if (!user) {
+                    return null;
+                }
+
+                const invitation = await tx.organizationInvitation.findFirst({
+                    where: {
+                        id: invitationId,
+                        email: {
+                            equals: user.email,
+                            mode: "insensitive"
+                        },
+                        acceptedAt: null,
+                        declinedAt: null,
+                        revokedAt: null,
+                        expiresAt: {
+                            gt: new Date()
+                        }
+                    }
+                });
+
+                if (!invitation) {
+                    return null;
+                }
+
+                const claim = await tx.organizationInvitation.updateMany({
+                    where: {
+                        id: invitation.id,
+                        acceptedAt: null,
+                        declinedAt: null,
+                        revokedAt: null,
+                        expiresAt: {
+                            gt: new Date()
+                        }
+                    },
+                    data: {
+                        acceptedAt: new Date()
+                    }
+                });
+
+                if (claim.count !== 1) {
+                    return null;
+                }
+
+                await tx.organizationMembership.create({
+                    data: {
+                        userId,
+                        organizationId: invitation.organizationId,
+                        role: invitation.role
+                    }
+                });
+
+                return {
+                    organizationId: invitation.organizationId,
+                    role: invitation.role
+                };
+            });
+
+            if (!accepted) {
+                return res.status(400).json({
+                    error: "Invitation is invalid, expired, or unavailable"
+                });
+            }
+
+            return res.json({
+                message: "Invitation accepted successfully",
+                data: accepted
+            });
+
+        } catch (error) {
+            console.error("Invitation acceptance failed:", error);
+
+            return res.status(500).json({
+                error: "Could not accept invitation"
+            });
+        }
+    }
+);
+
+app.post(
+    "/invitations/:id/decline",
+    requireAuth,
+    async function(req, res) {
+        const userId = req.userId;
+
+        if (userId === undefined) {
+            return res.status(401).json({
+                error: "Authentication required"
+            });
+        }
+
+        const invitationId = Number(req.params.id);
+
+        if (!Number.isInteger(invitationId) || invitationId <= 0) {
+            return res.status(400).json({
+                error: "Invalid invitation ID"
+            });
+        }
+
+        try {
+            const user = await prisma.user.findUnique({
+                where: { id: userId },
+                select: { email: true }
+            });
+
+            if (!user) {
+                return res.status(404).json({
+                    error: "User not found"
+                });
+            }
+
+            const result = await prisma.organizationInvitation.updateMany({
+                where: {
+                    id: invitationId,
+                    email: {
+                        equals: user.email,
+                        mode: "insensitive"
+                    },
+                    acceptedAt: null,
+                    declinedAt: null,
+                    revokedAt: null,
+                    expiresAt: {
+                        gt: new Date()
+                    }
+                },
+                data: {
+                    declinedAt: new Date()
+                }
+            });
+
+            if (result.count !== 1) {
+                return res.status(400).json({
+                    error: "Invitation is invalid, expired, or unavailable"
+                });
+            }
+
+            return res.json({
+                message: "Invitation declined successfully"
+            });
+
+        } catch (error) {
+            console.error("Invitation decline failed:", error);
+
+            return res.status(500).json({
+                error: "Could not decline invitation"
+            });
+        }
+    }
+);
 
 app.get("/properties", requireAuth, requireOrganization, async function(req, res) {
     const organizationId = req.organizationId;

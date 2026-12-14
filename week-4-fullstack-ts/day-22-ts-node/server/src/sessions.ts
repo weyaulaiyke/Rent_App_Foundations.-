@@ -61,6 +61,54 @@ export async function createLoginSession({
     };
 }
 
+
+type SwitchWorkspaceInput = {
+    userId: number;
+    sessionId: string;
+    organizationId: number;
+};
+
+export async function switchLoginSession({
+    userId,
+    sessionId,
+    organizationId
+}: SwitchWorkspaceInput) {
+    const now = new Date();
+
+    const updated = await prisma.session.updateMany({
+        where: {
+            id: sessionId,
+            userId,
+            revokedAt: null,
+            expiresAt: {
+                gt: now
+            }
+        },
+        data: {
+            organizationId
+        }
+    });
+
+    if (updated.count !== 1) {
+        return null;
+    }
+
+    const token = jwt.sign(
+        {
+            userId,
+            organizationId,
+            sessionId
+        },
+        getJwtSecret(),
+        {
+            expiresIn: "1d"
+        }
+    );
+
+    return token;
+}
+
+
 export function setSessionCookie(
     res: Response,
     token: string

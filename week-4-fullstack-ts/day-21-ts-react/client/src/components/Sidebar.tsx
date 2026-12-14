@@ -10,12 +10,12 @@ import {
   import { NavLink, useLocation, useNavigate } from "react-router-dom";
   import AuthContext from "../context/AuthContext";
   
-  
-  import {
+import {
     LayoutDashboard,
     Building2,
     Wallet,
     Users,
+    Mail,
     Wrench,
     BarChart3,
     Settings,
@@ -25,7 +25,7 @@ import {
     X,
     PanelLeftClose,
     PanelLeftOpen
-  } from "lucide-react";
+} from "lucide-react";
   
   import "./Sidebar.css";
   
@@ -213,6 +213,11 @@ import {
             label: "Reports",
             path: "/arrears",
             icon: <BarChart3 size={19} />
+        },
+        {
+            label: "Invitations",
+            path: "/invitations",
+            icon: <Mail size={19} />
         },
         {
             label: "Settings",
