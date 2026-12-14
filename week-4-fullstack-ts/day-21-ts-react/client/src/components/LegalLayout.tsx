@@ -2,11 +2,8 @@ import { useEffect, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import "./LegalLayout.css";
 
-// TODO: replace with the address people should write to about privacy and
-// account questions. It appears on both legal pages.
-export const CONTACT_EMAIL = "REPLACE_ME@example.com";
+export const CONTACT_EMAIL = "iykeweyaula@gmail.com";
 
-// Update this whenever either document changes.
 export const LAST_UPDATED = "December 14, 2026";
 
 export default function LegalLayout({
