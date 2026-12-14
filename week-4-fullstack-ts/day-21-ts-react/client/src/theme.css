@@ -72,9 +72,6 @@ body {
     color: #0d2a23;
 }
 
-
-/* Page surfaces and headings */
-
 :root,
 body,
 .main-content {
@@ -786,9 +783,6 @@ form button[type="submit"]:hover,
     min-height: 60vh;
     min-height: 60svh;
 }
-
-
-/* Renter payment row */
 
 .renters-table .renter-payment-row>td {
     background: var(--app-surface-alt);
