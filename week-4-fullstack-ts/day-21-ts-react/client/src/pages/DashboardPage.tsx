@@ -38,7 +38,7 @@ type DashboardPageProps = {
     subtitle?: string;
 };
 
-function DashboardPage({
+function DashboardPage ({
     title = "Dashboard",
     subtitle
 }: DashboardPageProps) {
