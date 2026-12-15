@@ -22,6 +22,7 @@ import PropertyPage from "./pages/PropertyPage";
 import RentersPage from "./pages/RentersPage";
 import InvitationsPage from "./pages/InvitationsPage";
 import AcceptInvitationPage from "./pages/AcceptInvitationPage";
+import MembersPage from "./pages/MembersPage";
 
 import Sidebar from "./components/Sidebar";
 
@@ -103,6 +104,7 @@ const { user } = auth;
                         path="/accept-invitation"
                         element={<AcceptInvitationPage />}
                     />
+                    
                     <Route path="/maintenance" element={<ProtectedRoute><MaintenancePage/></ProtectedRoute>}/>
                     <Route path="/register" element={<RegisterPage/>}/>
                     <Route path="/login" element={<LoginPage/>}/>
@@ -115,6 +117,15 @@ const { user } = auth;
                     <Route
                         path="/reset-password"
                         element={<PasswordRecoveryPage key="reset" reset />}
+                    />
+
+                    <Route
+                        path="/members"
+                        element={
+                            <ProtectedRoute requiredWorkspaceType="COMPANY">
+                                <MembersPage />
+                            </ProtectedRoute>
+                        }
                     />
 
                     <Route path="/verify-email"element={<VerifyEmailPage />}/>

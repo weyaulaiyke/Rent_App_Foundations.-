@@ -145,9 +145,15 @@ const redirectTo =
             .json()
             .catch(() => null);
 
-        if (response.status === 403 && typeof result === "object" && result !== null &&
+            if (response.status === 403 && typeof result === "object" && result !== null &&
             "code" in result && result.code === "EMAIL_NOT_VERIFIED") {
-            navigate(`/verify-email?email=${encodeURIComponent(email.trim().toLowerCase())}`);
+            navigate(
+                `/verify-email?email=${encodeURIComponent(email.trim().toLowerCase())}`,
+                {
+                    replace: true,
+                    state: { from: redirectTo }
+                }
+           );
             return;
         }
         if (!response.ok) {
@@ -191,15 +197,18 @@ const redirectTo =
                 const verificationEmail =
                     email.trim().toLowerCase();
     
-                navigate(
-                    `/verify-email?email=${encodeURIComponent(
-                        verificationEmail
-                    )}`,
-                    {
-                        replace: true,
-                        state: { deliveryFailed }
-                    }
-                );
+                    navigate(
+                        `/verify-email?email=${encodeURIComponent(
+                            verificationEmail
+                        )}`,
+                        {
+                            replace: true,
+                            state: {
+                                deliveryFailed,
+                                from: redirectTo
+                            }
+                        }
+                    );
     
                 return;
             }

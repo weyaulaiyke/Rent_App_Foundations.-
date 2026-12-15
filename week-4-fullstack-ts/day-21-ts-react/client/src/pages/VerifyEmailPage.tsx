@@ -66,8 +66,23 @@ function getApiMessage(value: unknown) {
 function VerifyEmailPage() {
     const auth = useContext(AuthContext);
     const navigate = useNavigate();
-    const deliveryFailed = useLocation().state?.deliveryFailed === true;
-    const [searchParams] = useSearchParams();
+   
+    const location = useLocation();
+
+    const deliveryFailed = location.state?.deliveryFailed === true;
+
+    const requestedPath = (
+        location.state as { from?: unknown } | null
+    )?.from;
+
+    const redirectTo =
+        typeof requestedPath === "string" &&
+        requestedPath.startsWith("/") &&
+        !requestedPath.startsWith("//")
+            ? requestedPath
+            : null;
+        
+        const [searchParams] = useSearchParams();
 
     const [email, setEmail] = useState(
         searchParams.get("email") ?? ""
@@ -147,9 +162,10 @@ function VerifyEmailPage() {
             setUser(result.user);
 
             navigate(
-                result.user.workspaceType === "COMPANY"
-                    ? "/company"
-                    : "/",
+                redirectTo ??
+                    (result.user.workspaceType === "COMPANY"
+                        ? "/company"
+                        : "/"),
                 {
                     replace: true
                 }

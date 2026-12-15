@@ -103,7 +103,17 @@ model Lease {
   collections    RentCollection[]
   paymentLink    LeasePaymentLink?
 
+  status    LeaseStatus @default(ACTIVE)
+  startedAt DateTime    @default(now())
+  endedAt   DateTime?
+  endReason String?
+
   @@unique([id, renterId, unitId])
+}
+
+enum LeaseStatus {
+  ACTIVE
+  ENDED
 }
 
 model LeaseRentPeriod {

@@ -1,4 +1,3 @@
-
 import { useEffect, useState, useContext } from "react";
 import { useNavigate } from "react-router-dom";
 import AuthContext from "../context/AuthContext";
@@ -18,55 +17,145 @@ type Invitation = {
     };
 };
 
+type SentInvitation = {
+    id: number;
+    email: string;
+    role: "PROPERTY_MANAGER" | "STAFF";
+    expiresAt: string;
+    createdAt: string;
+    status: "PENDING" | "ACCEPTED" | "DECLINED" | "REVOKED" | "EXPIRED";
+};
+
 function InvitationsPage() {
     const auth = useContext(AuthContext);
     const navigate = useNavigate();
 
-    if (!auth) {
-        throw new Error("AuthProvider missing");
-    }
+if (!auth) {
+    throw new Error("AuthProvider missing");
+}
 
-    const { setUser } = auth;
-    const [invitations, setInvitations] = useState<Invitation[]>([]);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState("");
-    const [processingId, setProcessingId] = useState<number | null>(null);
+const { setUser } = auth;
+const [invitations, setInvitations] = useState<Invitation[]>([]);
+const [sentInvitations, setSentInvitations] = useState<SentInvitation[]>([]);
+const [sentLoading, setSentLoading] = useState(false);
+const isOwner = auth.user?.role === "OWNER";
+const [loading, setLoading] = useState(true);
+const [error, setError] = useState("");
+const [processingId, setProcessingId] = useState<number | null>(null);
 
-    async function fetchInvitations() {
-        try {
-            setLoading(true);
-            setError("");
+async function fetchInvitations() {
+    try {
+        setLoading(true);
+        setError("");
 
-            const response = await fetch(
-                `${API_URL}/invitations/pending`,
-                {
-                    credentials: "include"
-                }
-            );
-
-            const result = await response.json();
-
-            if (!response.ok) {
-                throw new Error(
-                    result.error || "Failed to load invitations"
-                );
+        const response = await fetch(
+            `${API_URL}/invitations/pending`,
+            {
+                credentials: "include"
             }
+        );
 
-            setInvitations(result.invitations);
-        } catch (error) {
-            setError(
-                error instanceof Error
-                    ? error.message
-                    : "Something went wrong"
+        const result = await response.json();
+
+        if (!response.ok) {
+            throw new Error(
+                result.error || "Failed to load invitations"
             );
-        } finally {
-            setLoading(false);
         }
-    }
 
-    useEffect(() => {
-        fetchInvitations();
-    }, []);
+        setInvitations(result.invitations);
+    } catch (error) {
+        setError(
+            error instanceof Error
+                ? error.message
+                : "Something went wrong"
+        );
+    } finally {
+        setLoading(false);
+    }
+}
+
+async function fetchSentInvitations() {
+    if (!isOwner) return;
+
+    try {
+        setSentLoading(true);
+
+        const response = await fetch(
+            `${API_URL}/organizations/invitations`,
+            {
+                credentials: "include"
+            }
+        );
+
+        const result = await response.json();
+
+        if (!response.ok) {
+            throw new Error(
+                result.error || "Failed to load sent invitations"
+            );
+        }
+
+        setSentInvitations(result.data);
+    } catch (error) {
+        setError(
+            error instanceof Error
+                ? error.message
+                : "Could not load sent invitations"
+        );
+    } finally {
+        setSentLoading(false);
+    }
+}
+
+async function handleRevoke(invitationId: number) {
+    if (processingId !== null) return;
+
+    const confirmed = window.confirm(
+        "Are you sure you want to revoke this invitation? Its link will stop working."
+    );
+
+    if (!confirmed) return;
+
+    try {
+        setProcessingId(invitationId);
+        setError("");
+
+        const response = await fetch(
+            `${API_URL}/organizations/invitations/${invitationId}`,
+            {
+                method: "DELETE",
+                credentials: "include"
+            }
+        );
+
+        const result = await response.json();
+
+        if (!response.ok) {
+            throw new Error(
+                result.error || "Could not revoke invitation"
+            );
+        }
+
+        await fetchSentInvitations();
+    } catch (error) {
+        setError(
+            error instanceof Error
+                ? error.message
+                : "Could not revoke invitation"
+        );
+    } finally {
+        setProcessingId(null);
+    }
+}
+
+useEffect(() => {
+    fetchInvitations();
+
+    if (isOwner) {
+        fetchSentInvitations();
+    }
+}, [isOwner]);
 
     async function handleInvitationAction(
         invitationId: number,
@@ -214,6 +303,53 @@ function InvitationsPage() {
                     ))}
                 </div>
             )}
+            {isOwner && (
+    <div className="sent-invitations-section">
+        <h2>Invitations sent by your organization</h2>
+
+        {sentLoading ? (
+            <p>Loading sent invitations...</p>
+        ) : sentInvitations.length === 0 ? (
+            <p>You haven't sent any invitations yet.</p>
+        ) : (
+            <div className="invitations-list">
+                {sentInvitations.map(invitation => (
+                    <article
+                        key={invitation.id}
+                        className="invitation-card"
+                    >
+                        <h3>{invitation.email}</h3>
+
+                        <p>
+                            Role: {invitation.role.replace("_", " ")}
+                        </p>
+
+                        <p>
+                            Status: {invitation.status}
+                        </p>
+
+                        <p>
+                            Expires:{" "}
+                            {new Date(invitation.expiresAt).toLocaleString()}
+                        </p>
+
+                        {invitation.status === "PENDING" && (
+                            <button
+                                type="button"
+                                disabled={processingId !== null}
+                                onClick={() => handleRevoke(invitation.id)}
+                            >
+                                {processingId === invitation.id
+                                    ? "Revoking..."
+                                    : "Revoke invitation"}
+                            </button>
+                        )}
+                    </article>
+                ))}
+            </div>
+        )}
+    </div>
+)}
         </section>
     );
 }

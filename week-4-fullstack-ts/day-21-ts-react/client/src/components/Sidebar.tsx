@@ -1,3 +1,5 @@
+import WorkspaceSwitcher from "./WorkspaceSwitcher";
+
 import {
     useContext,
     useEffect,
@@ -220,6 +222,11 @@ import {
             icon: <Mail size={19} />
         },
         {
+            label: "Members",
+            path: "/members",
+            icon: <Users size={19} />
+        },
+        {
             label: "Settings",
             path: "/settings",
             icon: <Settings size={19} />
@@ -274,6 +281,12 @@ import {
                     )}
                 </button>
             </div>
+
+            {!collapsed && (
+            <div className="sidebar-workspace-switcher">
+                <WorkspaceSwitcher />
+            </div>
+            )}
   
             <nav
                 id="sidebar-navigation"

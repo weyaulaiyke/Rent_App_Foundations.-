@@ -1,0 +1,8 @@
+-- CreateEnum
+CREATE TYPE "LeaseStatus" AS ENUM ('ACTIVE', 'ENDED');
+
+-- AlterTable
+ALTER TABLE "Lease" ADD COLUMN     "endReason" TEXT,
+ADD COLUMN     "endedAt" TIMESTAMP(3),
+ADD COLUMN     "startedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ADD COLUMN     "status" "LeaseStatus" NOT NULL DEFAULT 'ACTIVE';
