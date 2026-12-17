@@ -193,18 +193,46 @@ enum OrganizationRole {
   STAFF
 }
 
+enum StaffModule {
+  PROPERTIES
+  RENTERS
+  LEASES
+  PAYMENTS
+  ARREARS
+}
+
+enum StaffPermissionLevel {
+  RECORDER
+  VERIFIER
+}
+
 model OrganizationMembership {
   id             Int              @id @default(autoincrement())
   userId         Int
   organizationId Int
   role           OrganizationRole @default(STAFF)
   createdAt      DateTime         @default(now())
+  staffPermissions StaffModulePermission[]
 
   user         User         @relation(fields: [userId], references: [id])
   organization Organization @relation(fields: [organizationId], references: [id])
 
   @@unique([organizationId, userId])
   @@index([userId])
+}
+
+model StaffModulePermission {
+  id           Int                  @id @default(autoincrement())
+  membershipId Int
+  module       StaffModule
+  level        StaffPermissionLevel
+  createdAt    DateTime             @default(now())
+  updatedAt    DateTime             @updatedAt
+
+  membership OrganizationMembership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+
+  @@unique([membershipId, module])
+  @@index([module, level])
 }
 
 model OrganizationInvitation {

@@ -7,7 +7,10 @@ import { sendVerificationCodeEmail } from "./email";
 import { createVerificationCode,verificationCodeMatches } from "./verificationTokens";
 const cookieParser = require("cookie-parser")
 import PrismaPackage = require("@prisma/client");
-import { Prisma } from "@prisma/client";
+import {
+    PrismaClient,
+    Prisma
+} from "@prisma/client";
 import { rateLimit } from "express-rate-limit";
 import prisma from "./prisma"
 import { getOrCreateLeasePaymentLink } from "./leasePaymentLinks";
@@ -46,6 +49,17 @@ declare global {
 }
 
 const DUMMY_HASH = bcrypt.hashSync("not-a-real-password", 10);
+
+const staffPermissionSchema = z.object({
+    module: z.enum([
+        "PROPERTIES",
+        "RENTERS",
+        "LEASES",
+        "PAYMENTS",
+        "ARREARS"
+    ]),
+    level: z.enum(["RECORDER", "VERIFIER"])
+});
 
 const renterSchema = z.object({
     name: z.string().trim().min(1),
@@ -88,11 +102,15 @@ app.use(function requireTrustedOrigin(req, res, next) {
     const origin = req.get("Origin");
     const isSafeMethod = ["GET", "HEAD", "OPTIONS"].includes(req.method);
 
-    if (isSafeMethod || origin === undefined || origin === frontendOrigin) {
+    if (isSafeMethod) {
         return next();
     }
 
-    return res.status(403).json({ error: "Untrusted origin" });
+    if (!origin || origin !== frontendOrigin) {
+        return res.status(403).json({ error: "Untrusted origin" });
+    }
+
+    return next();
 });
 
 app.use(express.json());
@@ -204,6 +222,88 @@ function requireOrganizationRoles(
         }
 
         next();
+    };
+}
+
+type StaffModule =
+    | "PROPERTIES"
+    | "RENTERS"
+    | "LEASES"
+    | "PAYMENTS"
+    | "ARREARS";
+
+type StaffLevel = "RECORDER" | "VERIFIER";
+
+function requireStaffModule(
+    module: StaffModule,
+    ...allowedLevels: StaffLevel[]
+) {
+    return async function(
+        req: express.Request,
+        res: express.Response,
+        next: express.NextFunction
+    ) {
+        const role = req.organizationRole;
+
+        // Owners and property managers retain operational access.
+        if (role === "OWNER" || role === "PROPERTY_MANAGER") {
+            return next();
+        }
+
+        if (
+            role !== "STAFF" ||
+            req.userId === undefined ||
+            req.organizationId === undefined
+        ) {
+            return res.status(403).json({
+                error: "You do not have access to this module"
+            });
+        }
+
+        try {
+            const membership =
+                await prisma.organizationMembership.findFirst({
+                    where: {
+                        userId: req.userId,
+                        organizationId: req.organizationId,
+                        role: "STAFF"
+                    },
+                    select: { id: true }
+                });
+
+            if (!membership) {
+                return res.status(403).json({
+                    error: "Staff membership not found"
+                });
+            }
+
+            const permission =
+                await prisma.staffModulePermission.findUnique({
+                    where: {
+                        membershipId_module: {
+                            membershipId: membership.id,
+                            module
+                        }
+                    }
+                });
+
+            if (
+                !permission ||
+                !allowedLevels.includes(permission.level)
+            ) {
+                return res.status(403).json({
+                    error: "You are not assigned this module permission"
+                });
+            }
+
+            return next();
+        } catch (error) {
+            console.error("Staff permission check failed:", error);
+
+            return res.status(500).json({
+                error: "Could not verify module permission"
+            });
+        }
     };
 }
 
@@ -1370,6 +1470,76 @@ app.get(
     }
 );
 
+app.put(
+    "/organizations/members/:userId/permissions",
+    requireAuth,
+    requireOrganization,
+    requireOrganizationRoles("OWNER", "PROPERTY_MANAGER"),
+    async function(req, res) {
+        const organizationId = req.organizationId;
+        const targetUserId = Number(req.params.userId);
+
+        const result = staffPermissionSchema.safeParse(req.body);
+
+        if (
+            !organizationId ||
+            !Number.isInteger(targetUserId) ||
+            targetUserId <= 0 ||
+            !result.success
+        ) {
+            return res.status(400).json({
+                error: "Valid member and permission details are required"
+            });
+        }
+
+        try {
+            const membership =
+                await prisma.organizationMembership.findFirst({
+                    where: {
+                        organizationId,
+                        userId: targetUserId,
+                        role: "STAFF"
+                    }
+                });
+
+            if (!membership) {
+                return res.status(404).json({
+                    error: "Staff member not found"
+                });
+            }
+
+            const permission =
+                await prisma.staffModulePermission.upsert({
+                    where: {
+                        membershipId_module: {
+                            membershipId: membership.id,
+                            module: result.data.module
+                        }
+                    },
+                    create: {
+                        membershipId: membership.id,
+                        module: result.data.module,
+                        level: result.data.level
+                    },
+                    update: {
+                        level: result.data.level
+                    }
+                });
+
+            return res.json({
+                message: "Staff permission updated successfully",
+                permission
+            });
+        } catch (error) {
+            console.error("Could not update staff permission:", error);
+
+            return res.status(500).json({
+                error: "Could not update staff permission"
+            });
+        }
+    }
+);
+
 app.patch(
     "/organizations/members/:userId/role",
     requireAuth,
@@ -1679,7 +1849,7 @@ try {
             });
         },
         {
-            isolationLevel: Prisma.TransactionIsolationLevel.Serializable
+            isolationLevel: Prisma.TransactionIsolationLevel.Serializable   
         }
     );
 
@@ -1732,7 +1902,6 @@ try {
         error: "Could not create invitation"
     });
 }
-
 
     }
 );
@@ -1855,137 +2024,6 @@ app.delete(
 
             return res.status(500).json({
                 error: "Could not revoke invitation"
-            });
-        }
-    }
-);
-
-app.post(
-    "/organizations/invitations",
-    requireAuth,
-    requireOrganization,
-    requireOrganizationRoles("OWNER"),
-    async function(req, res) {
-        const userId = req.userId;
-        const organizationId = req.organizationId;
-
-        if (userId === undefined) {
-            return res.status(401).json({
-                error: "Authentication required"
-            });
-        }
-
-        if (organizationId === undefined) {
-            return res.status(403).json({
-                error: "Organization access required"
-            });
-        }
-
-        const result = z.object({
-            email: z.string().trim().email().max(254),
-            role: z.enum(["PROPERTY_MANAGER", "STAFF"])
-        }).safeParse(req.body);
-
-        if (!result.success) {
-            return res.status(400).json({
-                error: "A valid email and organization role are required"
-            });
-        }
-
-        const email = result.data.email.toLowerCase();
-
-        try {
-            const existingMembership =
-                await prisma.organizationMembership.findFirst({
-                    where: {
-                        organizationId,
-                        user: {
-                            email
-                        }
-                    }
-                });
-
-            if (existingMembership) {
-                return res.status(409).json({
-                    error: "This user already belongs to the organization"
-                });
-            }
-
-            const now = new Date();
-
-            const existingInvitation =
-                await prisma.organizationInvitation.findFirst({
-                    where: {
-                        organizationId,
-                        email,
-                        acceptedAt: null,
-                        declinedAt: null,
-                        revokedAt: null,
-                        expiresAt: {
-                            gt: now
-                        }
-                    }
-                });
-
-            if (existingInvitation) {
-                return res.status(409).json({
-                    error: "An active invitation already exists for this email"
-                });
-            }
-
-            const token = randomBytes(32).toString("hex");
-
-            const tokenHash = createHash("sha256")
-                .update(token)
-                .digest("hex");
-
-            const expiresAt = new Date(
-                Date.now() + 24 * 60 * 60 * 1000
-            );
-
-            const invitation =
-                await prisma.organizationInvitation.create({
-                    data: {
-                        organizationId,
-                        invitedById: userId,
-                        email,
-                        role: result.data.role,
-                        tokenHash,
-                        expiresAt
-                    },
-                    include: {
-                        organization: {
-                            select: {
-                                name: true
-                            }
-                        }
-                    }
-                });
-
-            const invitationUrl = new URL(
-                "/accept-invitation",
-                process.env.FRONTEND_URL || "http://localhost:5173"
-            );
-
-            invitationUrl.searchParams.set("token", token);
-
-            return res.status(201).json({
-                message: "Invitation created successfully",
-                invitation: {
-                    id: invitation.id,
-                    email: invitation.email,
-                    role: invitation.role,
-                    organization: invitation.organization.name,
-                    expiresAt: invitation.expiresAt,
-                    invitationUrl: invitationUrl.href
-                }
-            });
-
-        } catch (error) {
-            console.error("Invitation creation failed:", error);
-
-            return res.status(500).json({
-                error: "Could not create invitation"
             });
         }
     }
@@ -2290,7 +2328,12 @@ app.post(
     }
 );
 
-app.get("/properties", requireAuth, requireOrganization, async function(req, res) {
+app.get(
+    "/properties",
+    requireAuth,
+    requireOrganization,
+    requireStaffModule("PROPERTIES", "RECORDER", "VERIFIER"),
+    async function(req, res) {
     const organizationId = req.organizationId;
 
     if (organizationId === undefined) {
@@ -2325,7 +2368,7 @@ app.post(
     "/properties",
     requireAuth,
     requireOrganization,
-    requireOrganizationRoles("OWNER", "PROPERTY_MANAGER"),
+    requireStaffModule("PROPERTIES", "RECORDER"),
     async function(req, res) {
         const userId = req.userId;
         const organizationId = req.organizationId;
@@ -2378,7 +2421,7 @@ app.patch(
     "/properties/:id",
     requireAuth,
     requireOrganization,
-    requireOrganizationRoles("OWNER", "PROPERTY_MANAGER"),
+    requireStaffModule("PROPERTIES", "RECORDER"),
     async function(req, res) {
         const organizationId = req.organizationId;
         const propertyId = Number(req.params.id);
@@ -2504,6 +2547,7 @@ app.get(
     "/units",
     requireAuth,
     requireOrganization,
+    requireStaffModule("PROPERTIES", "RECORDER", "VERIFIER"),
     async function(req, res) {
         const organizationId = req.organizationId;
 
@@ -2545,6 +2589,7 @@ app.post(
     "/units",
     requireAuth,
     requireOrganization,
+    requireStaffModule("PROPERTIES", "RECORDER"),
     requireOrganizationRoles("OWNER", "PROPERTY_MANAGER"),
     async function(req, res) {
         const organizationId = req.organizationId;
@@ -2792,6 +2837,7 @@ app.patch(
     "/units/:id",
     requireAuth,
     requireOrganization,
+    requireStaffModule("PROPERTIES", "RECORDER"),
     requireOrganizationRoles("OWNER", "PROPERTY_MANAGER"),
     async function(req, res) {
         const organizationId = req.organizationId;
@@ -2924,6 +2970,7 @@ app.get(
     "/renters",
     requireAuth,
     requireOrganization,
+    requireStaffModule("RENTERS", "RECORDER", "VERIFIER"),
     async function(req, res) {
         const organizationId = req.organizationId;
 
@@ -2998,6 +3045,7 @@ app.post(
     "/renters",
     requireAuth,
     requireOrganization,
+    requireStaffModule("RENTERS", "RECORDER"),
     requireOrganizationRoles("OWNER", "PROPERTY_MANAGER"),
     async function(req, res) {
         const userId = req.userId;
@@ -3050,6 +3098,7 @@ app.patch(
     "/renters/:id",
     requireAuth,
     requireOrganization,
+    requireStaffModule("RENTERS", "RECORDER"),
     requireOrganizationRoles("OWNER", "PROPERTY_MANAGER"),
     async function(req, res) {
         const organizationId = req.organizationId;
@@ -3244,6 +3293,7 @@ app.get(
     "/leases",
     requireAuth,
     requireOrganization,
+    requireStaffModule("LEASES", "RECORDER", "VERIFIER"),
     requireOrganizationRoles("OWNER", "PROPERTY_MANAGER"),
     async function(req, res) {
         const organizationId = req.organizationId;
@@ -3296,6 +3346,7 @@ app.post(
     "/leases",
     requireAuth,
     requireOrganization,
+    requireStaffModule("LEASES", "RECORDER"),
     requireOrganizationRoles("OWNER", "PROPERTY_MANAGER"),
     async function (req, res) {
         const organizationId = req.organizationId;
@@ -3382,6 +3433,15 @@ app.post(
 
             return res.status(201).json({ data: lease });
         } catch (error) {
+            if (
+                error instanceof Prisma.PrismaClientKnownRequestError &&
+                error.code === "P2002"
+            ) {
+                return res.status(409).json({
+                    error: "This unit already has an active lease"
+                });
+            }
+        
             console.error("Could not create lease:", error);
             return res.status(500).json({ error: "Could not create lease" });
         }
@@ -3398,6 +3458,7 @@ async function findLeaseForPaymentLink(token: string) {
             lease: {
                 select: {
                     id: true,
+                    status: true,
                     renterId: true,
                     monthlyRent: true,
                     firstRentDueOn: true,
@@ -3421,6 +3482,7 @@ async function findLeaseForPaymentLink(token: string) {
     if (
         !lease ||
         lease.renter.isArchived ||
+        lease.status !== "ACTIVE" ||
         lease.renter.organizationId === null ||
         lease.renter.organizationId !== lease.unit.property.organizationId
     ) {
@@ -3626,7 +3688,7 @@ app.patch(
     "/leases/:id",
     requireAuth,
     requireOrganization,
-    requireOrganizationRoles("OWNER", "PROPERTY_MANAGER"),
+    requireStaffModule("LEASES", "RECORDER"),
     async function(req, res) {
         const organizationId = req.organizationId;
         const leaseId = Number(req.params.id);
@@ -3818,6 +3880,7 @@ app.get(
     "/payments",
     requireAuth,
     requireOrganization,
+    requireStaffModule("PAYMENTS", "RECORDER", "VERIFIER"),
     requireOrganizationRoles("OWNER", "PROPERTY_MANAGER"),
     async function(req, res) {
         const organizationId = req.organizationId;
@@ -3876,6 +3939,7 @@ app.get(
     "/payments/:id/receipt.pdf",
     requireAuth,
     requireOrganization,
+    requireStaffModule("PAYMENTS", "RECORDER"),
     requireOrganizationRoles("OWNER", "PROPERTY_MANAGER"),
     async function(req, res) {
         const organizationId = req.organizationId;
@@ -4166,6 +4230,7 @@ app.get(
     "/reports/arrears",
     requireAuth,
     requireOrganization,
+    requireStaffModule("ARREARS", "RECORDER", "VERIFIER"),
     requireOrganizationRoles("OWNER", "PROPERTY_MANAGER"),
     async function(req, res) {
         const organizationId = req.organizationId;
