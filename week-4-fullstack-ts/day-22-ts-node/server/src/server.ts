@@ -4003,7 +4003,7 @@ app.get(
     "/payments/:id/receipt.pdf",
     requireAuth,
     requireOrganization,
-    requireStaffModule("PAYMENTS", "RECORDER"),
+    requireStaffModule("PAYMENTS", "RECORDER", "VERIFIER"),
     async function(req, res) {
         const organizationId = req.organizationId;
         if (organizationId === undefined) {
