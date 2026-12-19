@@ -7,10 +7,8 @@ import { sendVerificationCodeEmail } from "./email";
 import { createVerificationCode,verificationCodeMatches } from "./verificationTokens";
 const cookieParser = require("cookie-parser")
 import PrismaPackage = require("@prisma/client");
-import {
-    PrismaClient,
-    Prisma
-} from "@prisma/client";
+const { PrismaClient } = PrismaPackage;
+import { Prisma } from "@prisma/client";
 import { rateLimit } from "express-rate-limit";
 import prisma from "./prisma"
 import { getOrCreateLeasePaymentLink } from "./leasePaymentLinks";
@@ -1425,6 +1423,7 @@ app.get(
     "/organizations/members",
     requireAuth,
     requireOrganization,
+    requireOrganizationRoles("OWNER", "PROPERTY_MANAGER"),
     async function(req, res) {
         const organizationId = req.organizationId;
 
@@ -1445,12 +1444,8 @@ app.get(
                         userId: true,
                         role: true,
                         createdAt: true,
-                        user: {
-                            select: {
-                                id: true,
-                                email: true
-                            }
-                        }
+                        user: { select: { id: true, email: true } },
+                        staffPermissions: { select: { module: true, level: true } }
                     },
                     orderBy: {
                         createdAt: "asc"
@@ -1535,6 +1530,81 @@ app.put(
 
             return res.status(500).json({
                 error: "Could not update staff permission"
+            });
+        }
+    }
+);
+
+app.delete(
+    "/organizations/members/:userId/permissions/:module",
+    requireAuth,
+    requireOrganization,
+    requireOrganizationRoles("OWNER", "PROPERTY_MANAGER"),
+    async function(req, res) {
+        const organizationId = req.organizationId;
+        const targetUserId = Number(req.params.userId);
+
+        const module = z.enum([
+            "PROPERTIES",
+            "RENTERS",
+            "LEASES",
+            "PAYMENTS",
+            "ARREARS"
+        ]).safeParse(req.params.module);
+
+        if (
+            !organizationId ||
+            !Number.isInteger(targetUserId) ||
+            targetUserId <= 0 ||
+            !module.success
+        ) {
+            return res.status(400).json({
+                error: "Valid member and module details are required"
+            });
+        }
+
+        try {
+            const membership =
+                await prisma.organizationMembership.findFirst({
+                    where: {
+                        organizationId,
+                        userId: targetUserId,
+                        role: "STAFF"
+                    },
+                    select: {
+                        id: true
+                    }
+                });
+
+            if (!membership) {
+                return res.status(404).json({
+                    error: "Staff member not found"
+                });
+            }
+
+            const deleted =
+                await prisma.staffModulePermission.deleteMany({
+                    where: {
+                        membershipId: membership.id,
+                        module: module.data
+                    }
+                });
+
+            if (deleted.count === 0) {
+                return res.status(404).json({
+                    error: "Staff module permission not found"
+                });
+            }
+
+            return res.json({
+                message: "Staff module permission revoked successfully"
+            });
+
+        } catch (error) {
+            console.error("Could not revoke staff permission:", error);
+
+            return res.status(500).json({
+                error: "Could not revoke staff permission"
             });
         }
     }
@@ -2590,7 +2660,6 @@ app.post(
     requireAuth,
     requireOrganization,
     requireStaffModule("PROPERTIES", "RECORDER"),
-    requireOrganizationRoles("OWNER", "PROPERTY_MANAGER"),
     async function(req, res) {
         const organizationId = req.organizationId;
 
@@ -2838,7 +2907,6 @@ app.patch(
     requireAuth,
     requireOrganization,
     requireStaffModule("PROPERTIES", "RECORDER"),
-    requireOrganizationRoles("OWNER", "PROPERTY_MANAGER"),
     async function(req, res) {
         const organizationId = req.organizationId;
         const unitId = Number(req.params.id);
@@ -3008,6 +3076,7 @@ app.get(
     "/renters/archived",
     requireAuth,
     requireOrganization,
+     requireStaffModule("RENTERS", "RECORDER", "VERIFIER"),
     async function(req, res) {
         const organizationId = req.organizationId;
 
@@ -3046,7 +3115,6 @@ app.post(
     requireAuth,
     requireOrganization,
     requireStaffModule("RENTERS", "RECORDER"),
-    requireOrganizationRoles("OWNER", "PROPERTY_MANAGER"),
     async function(req, res) {
         const userId = req.userId;
         const organizationId = req.organizationId;
@@ -3099,7 +3167,6 @@ app.patch(
     requireAuth,
     requireOrganization,
     requireStaffModule("RENTERS", "RECORDER"),
-    requireOrganizationRoles("OWNER", "PROPERTY_MANAGER"),
     async function(req, res) {
         const organizationId = req.organizationId;
         const renterId = Number(req.params.id);
@@ -3294,7 +3361,6 @@ app.get(
     requireAuth,
     requireOrganization,
     requireStaffModule("LEASES", "RECORDER", "VERIFIER"),
-    requireOrganizationRoles("OWNER", "PROPERTY_MANAGER"),
     async function(req, res) {
         const organizationId = req.organizationId;
 
@@ -3347,7 +3413,6 @@ app.post(
     requireAuth,
     requireOrganization,
     requireStaffModule("LEASES", "RECORDER"),
-    requireOrganizationRoles("OWNER", "PROPERTY_MANAGER"),
     async function (req, res) {
         const organizationId = req.organizationId;
 
@@ -3881,7 +3946,6 @@ app.get(
     requireAuth,
     requireOrganization,
     requireStaffModule("PAYMENTS", "RECORDER", "VERIFIER"),
-    requireOrganizationRoles("OWNER", "PROPERTY_MANAGER"),
     async function(req, res) {
         const organizationId = req.organizationId;
 
@@ -3940,7 +4004,6 @@ app.get(
     requireAuth,
     requireOrganization,
     requireStaffModule("PAYMENTS", "RECORDER"),
-    requireOrganizationRoles("OWNER", "PROPERTY_MANAGER"),
     async function(req, res) {
         const organizationId = req.organizationId;
         if (organizationId === undefined) {
@@ -4231,7 +4294,6 @@ app.get(
     requireAuth,
     requireOrganization,
     requireStaffModule("ARREARS", "RECORDER", "VERIFIER"),
-    requireOrganizationRoles("OWNER", "PROPERTY_MANAGER"),
     async function(req, res) {
         const organizationId = req.organizationId;
 

@@ -8,6 +8,7 @@ export async function getOrCreateLeasePaymentLink(
         const lease = await tx.lease.findFirst({
             where: {
                 id: leaseId,
+                status: "ACTIVE",
                 renter: { organizationId },
                 unit: {property: { organizationId }}
             },

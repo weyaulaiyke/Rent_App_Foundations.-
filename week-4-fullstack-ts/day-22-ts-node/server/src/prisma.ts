@@ -1,4 +1,5 @@
-import PrismaPackage = require("@prisma/client");
-const { PrismaClient } = PrismaPackage;
+import { PrismaClient } from "@prisma/client";
+
 const prisma = new PrismaClient();
+
 export default prisma;
