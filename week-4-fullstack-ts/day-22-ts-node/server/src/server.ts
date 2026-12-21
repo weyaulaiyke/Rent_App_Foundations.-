@@ -1418,6 +1418,7 @@ app.get(
     "/organizations/members",
     requireAuth,
     requireOrganization,
+    requireCompanyWorkspace,
     requireOrganizationRoles("OWNER", "PROPERTY_MANAGER"),
     async function(req, res) {
         const organizationId = req.organizationId;
@@ -1465,6 +1466,7 @@ app.put(
     "/organizations/members/:userId/permissions",
     requireAuth,
     requireOrganization,
+    requireCompanyWorkspace,
     requireOrganizationRoles("OWNER", "PROPERTY_MANAGER"),
     async function(req, res) {
         const organizationId = req.organizationId;
@@ -1476,6 +1478,7 @@ app.put(
             !organizationId ||
             !Number.isInteger(targetUserId) ||
             targetUserId <= 0 ||
+            targetUserId > 2147483647 ||
             !result.success
         ) {
             return res.status(400).json({
@@ -1535,6 +1538,7 @@ app.delete(
     "/organizations/members/:userId/permissions/:module",
     requireAuth,
     requireOrganization,
+    requireCompanyWorkspace,
     requireOrganizationRoles("OWNER", "PROPERTY_MANAGER"),
     async function(req, res) {
         const organizationId = req.organizationId;
@@ -1552,6 +1556,7 @@ app.delete(
             !organizationId ||
             !Number.isInteger(targetUserId) ||
             targetUserId <= 0 ||
+            targetUserId > 2147483647 ||
             !module.success
         ) {
             return res.status(400).json({
@@ -1610,6 +1615,7 @@ app.patch(
     "/organizations/members/:userId/role",
     requireAuth,
     requireOrganization,
+    requireCompanyWorkspace,
     requireOrganizationRoles("OWNER"),
     async function(req, res) {
         const organizationId = req.organizationId;
@@ -1623,6 +1629,7 @@ app.patch(
             !organizationId ||
             !Number.isInteger(targetUserId) ||
             targetUserId <= 0 ||
+            targetUserId > 2147483647 ||
             !result.success
         ) {
             return res.status(400).json({
@@ -1679,6 +1686,7 @@ app.delete(
     "/organizations/members/:userId",
     requireAuth,
     requireOrganization,
+    requireCompanyWorkspace,
     requireOrganizationRoles("OWNER"),
     async function(req, res) {
         const organizationId = req.organizationId;
@@ -1687,7 +1695,8 @@ app.delete(
         if (
             !organizationId ||
             !Number.isInteger(targetUserId) ||
-            targetUserId <= 0
+            targetUserId <= 0 ||
+            targetUserId > 2147483647
         ) {
             return res.status(400).json({
                 error: "A valid member ID is required"
@@ -1824,6 +1833,7 @@ app.post(
     "/organizations/invitations",
     requireAuth,
     requireOrganization,
+    requireCompanyWorkspace,
     requireOrganizationRoles("OWNER"),
     async function(req, res) {
         const userId = req.userId;
@@ -1976,6 +1986,7 @@ app.get(
     "/organizations/invitations",
     requireAuth,
     requireOrganization,
+    requireCompanyWorkspace,
     requireOrganizationRoles("OWNER"),
     async function(req, res) {
         const organizationId = req.organizationId;
@@ -2037,6 +2048,7 @@ app.delete(
     "/organizations/invitations/:id",
     requireAuth,
     requireOrganization,
+    requireCompanyWorkspace,
     requireOrganizationRoles("OWNER"),
     async function(req, res) {
         const organizationId = req.organizationId;
@@ -4365,7 +4377,10 @@ app.get(
                 unit: lease.unit.number,
                 leaseStatus: lease.status,
                 monthlyRent: lease.monthlyRent,
-            }]
+                totalPaid,
+                arrears: needsReview ? null : overdue,
+                needsReview
+            }];
         });
 
         return res.json({ data: arrears });

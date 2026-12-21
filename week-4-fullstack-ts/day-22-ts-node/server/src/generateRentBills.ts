@@ -17,6 +17,7 @@ export async function generateRentBills(now = new Date()) {
         const leases = await prisma.lease.findMany({
             where: {
                 id: { gt: afterId },
+                status: "ACTIVE",
                 firstRentDueOn: { lte: today },
                 monthlyRent: { gt: 0 },
                 renter: { isArchived: false }
@@ -40,6 +41,7 @@ export async function generateRentBills(now = new Date()) {
                 const lease = await tx.lease.findUnique({
                     where: { id },
                     select: {
+                        status: true,
                         firstRentDueOn: true,
                         monthlyRent: true,
                         renter: {
@@ -56,6 +58,7 @@ export async function generateRentBills(now = new Date()) {
 
                 if (
                     !lease?.firstRentDueOn ||
+                    lease.status !== "ACTIVE" ||
                     lease.monthlyRent <= 0 ||
                     lease.renter.isArchived ||
                     lease.renter.organizationId === null ||
