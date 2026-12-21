@@ -1,13 +1,12 @@
 const bcrypt = require("bcrypt");
 const cors = require("cors");
 const requireAuth = require("./middleware/auth")
+const cookieParser = require("cookie-parser")
 import { z } from "zod";
 import express = require("express");
 import { sendVerificationCodeEmail } from "./email";
 import { createVerificationCode,verificationCodeMatches } from "./verificationTokens";
-const cookieParser = require("cookie-parser")
 import PrismaPackage = require("@prisma/client");
-const { PrismaClient } = PrismaPackage;
 import { Prisma } from "@prisma/client";
 import { rateLimit } from "express-rate-limit";
 import prisma from "./prisma"
@@ -221,6 +220,20 @@ function requireOrganizationRoles(
 
         next();
     };
+}
+
+function requireCompanyWorkspace(
+    req: express.Request,
+    res: express.Response,
+    next: express.NextFunction
+) {
+    if (req.workspaceType !== "COMPANY") {
+        return res.status(403).json({
+            error: "Team management is only available for company workspaces"
+        });
+    }
+
+    next();
 }
 
 type StaffModule =
@@ -632,17 +645,6 @@ app.post("/auth/verify-email",verificationRateLimiter, async function(req, res) 
         
         setSessionCookie(res, token);
 
-        res.cookie("token", token, {
-            httpOnly: true,
-            sameSite:
-                process.env.NODE_ENV === "production"
-                    ? "none"
-                    : "lax",
-            secure:
-                process.env.NODE_ENV === "production",
-            maxAge: 24 * 60 * 60 * 1000
-        });
-
         return res.json({
             message: "Email verified successfully",
             user: {
@@ -866,13 +868,6 @@ app.post("/auth/login", loginRateLimiter, async function(req, res) {
         }
         
         setSessionCookie(res, token);
-
-        res.cookie("token", token, {
-            httpOnly: true,
-            sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
-            secure: process.env.NODE_ENV === "production",
-            maxAge: 24 * 60 * 60 * 1000
-        });
 
         return res.json({
             message: "Login successful",
@@ -1463,6 +1458,7 @@ app.get(
             });
         }
     }
+
 );
 
 app.put(
@@ -1655,15 +1651,15 @@ app.patch(
                 });
             }
 
-            const updated =
-                await prisma.organizationMembership.update({
-                    where: {
-                        id: membership.id
-                    },
-                    data: {
-                        role: result.data.role
-                    }
-                });
+            const [, updated] = await prisma.$transaction([
+                prisma.staffModulePermission.deleteMany({
+                    where: { membershipId: membership.id }
+                }),
+                prisma.organizationMembership.update({
+                    where: { id: membership.id },
+                    data: { role: result.data.role }
+                })
+            ]);
 
             return res.json({
                 message: "Member role updated successfully",
@@ -2318,6 +2314,15 @@ app.post(
             });
 
         } catch (error) {
+            if (
+                error instanceof Prisma.PrismaClientKnownRequestError &&
+                error.code === "P2002"
+            ) {
+                return res.status(409).json({
+                    error: "You are already a member of this organization"
+                });
+            }
+
             console.error("Invitation acceptance failed:", error);
 
             return res.status(500).json({
@@ -3370,9 +3375,12 @@ app.get(
             });
         }
 
+        const includeEnded = req.query.include === "ended";
+
         try {
             const leases = await prisma.lease.findMany({
                 where: {
+                    ...(includeEnded ? {} : { status: "ACTIVE" as const }),
                     renter: {
                         organizationId: organizationId
                     },
@@ -4355,11 +4363,9 @@ app.get(
                 renter: lease.renter.name,
                 property: lease.unit.property.name,
                 unit: lease.unit.number,
+                leaseStatus: lease.status,
                 monthlyRent: lease.monthlyRent,
-                totalPaid,
-                arrears: needsReview ? null : overdue,
-                needsReview
-            }];
+            }]
         });
 
         return res.json({ data: arrears });
