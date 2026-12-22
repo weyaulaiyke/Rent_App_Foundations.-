@@ -70,6 +70,8 @@ type RenterInput = z.infer<typeof renterSchema>
 
 const app = express();
 
+app.disable("x-powered-by");
+
 if (process.env.NODE_ENV === "production") {
     app.set("trust proxy", 1);
 }
@@ -2062,7 +2064,7 @@ app.delete(
 
         if (
             !Number.isSafeInteger(invitationId) ||
-            invitationId <= 0
+            invitationId <= 0 || invitationId > 2147483647 || invitationId > 2147483647
         ) {
             return res.status(400).json({
                 error: "Invalid invitation ID"
@@ -2244,7 +2246,7 @@ app.post(
 
         const invitationId = Number(req.params.id);
 
-        if (!Number.isInteger(invitationId) || invitationId <= 0) {
+        if (!Number.isInteger(invitationId) || invitationId <= 0 || invitationId > 2147483647 || invitationId > 2147483647) {
             return res.status(400).json({
                 error: "Invalid invitation ID"
             });
@@ -2358,7 +2360,7 @@ app.post(
 
         const invitationId = Number(req.params.id);
 
-        if (!Number.isInteger(invitationId) || invitationId <= 0) {
+        if (!Number.isInteger(invitationId) || invitationId <= 0 || invitationId > 2147483647 || invitationId > 2147483647) {
             return res.status(400).json({
                 error: "Invalid invitation ID"
             });
@@ -2602,6 +2604,21 @@ app.delete(
         }
 
         try {
+            const leaseCount = await prisma.lease.count({
+                where: {
+                    unit: {
+                        propertyId,
+                        property: { organizationId }
+                    }
+                }
+            });
+
+            if (leaseCount > 0) {
+                return res.status(409).json({
+                    error: "This property has units with lease history, so it can't be deleted."
+                });
+            }
+
             const deleteResult = await prisma.property.deleteMany({
                 where: {
                     id: propertyId,
@@ -3021,6 +3038,19 @@ app.delete(
         }
 
         try {
+            const leaseCount = await prisma.lease.count({
+                where: {
+                    unitId,
+                    unit: { property: { organizationId } }
+                }
+            });
+
+            if (leaseCount > 0) {
+                return res.status(409).json({
+                    error: "This unit has lease history, so it can't be deleted."
+                });
+            }
+
             const deleteResult = await prisma.unit.deleteMany({
                 where: {
                     id: unitId,
