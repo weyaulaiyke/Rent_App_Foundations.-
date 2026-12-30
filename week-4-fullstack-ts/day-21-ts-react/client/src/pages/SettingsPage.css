@@ -3,17 +3,26 @@
     max-width: 900px;
 }
 
+.settings-page .settings-appearance,
+.settings-page .settings-sessions {
+    padding: 26px;
+    border: 1px solid var(--app-border);
+    border-radius: var(--radius-card);
+    background: var(--app-surface);
+    color: var(--app-text);
+    box-shadow: var(--app-shadow);
+    transition: box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
 .settings-page .settings-appearance {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 28px;
-    padding: 26px;
-    border: 1px solid var(--app-border);
-    border-radius: 12px;
-    background: var(--app-surface);
-    color: var(--app-text);
-    box-shadow: var(--app-shadow);
+}
+
+.settings-page .settings-sessions {
+    margin-top: 24px;
 }
 
 .settings-page .settings-appearance-copy {
@@ -21,13 +30,18 @@
     min-width: 0;
 }
 
-.settings-page .settings-appearance-copy h2 {
+.settings-page .settings-appearance-copy h2,
+.settings-page .settings-sessions-header h2 {
     margin: 0 0 8px;
     color: var(--app-text);
+    font-family: var(--font-display);
     font-size: 18px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
 }
 
-.settings-page .settings-appearance-copy p {
+.settings-page .settings-appearance-copy p,
+.settings-page .settings-sessions-header p {
     margin: 0;
     color: var(--app-muted);
     font-size: 14px;
@@ -53,29 +67,6 @@
     width: 100%;
 }
 
-@media (max-width: 600px) {
-    .settings-page .settings-appearance {
-        align-items: stretch;
-        flex-direction: column;
-        gap: 20px;
-        padding: 22px;
-    }
-    .settings-page .settings-theme-control {
-        flex: 0 0 auto;
-        width: 100%;
-    }
-}
-
-.settings-page .settings-sessions {
-    margin-top: 24px;
-    padding: 26px;
-    border: 1px solid var(--app-border);
-    border-radius: 12px;
-    background: var(--app-surface);
-    color: var(--app-text);
-    box-shadow: var(--app-shadow);
-}
-
 .settings-page .settings-sessions-header {
     display: flex;
     align-items: flex-start;
@@ -84,47 +75,37 @@
     margin-bottom: 22px;
 }
 
-.settings-page .settings-sessions-header h2 {
-    margin: 0 0 8px;
-    color: var(--app-text);
-    font-size: 18px;
-}
-
-.settings-page .settings-sessions-header p {
-    margin: 0;
-    color: var(--app-muted);
-    font-size: 14px;
-    line-height: 1.6;
-}
-
 .settings-page .settings-sign-out-all {
     flex-shrink: 0;
-    padding: 10px 14px;
-    border: 1px solid #b94343;
-    border-radius: 8px;
-    background: transparent;
-    color: #d85b5b;
+    padding: 10px 18px;
+    border: 1px solid var(--app-error-border);
+    border-radius: var(--radius-pill);
+    background: var(--app-error-bg);
+    color: var(--app-danger);
     font: inherit;
+    font-size: 13px;
     font-weight: 600;
     cursor: pointer;
+    transition: opacity 0.15s ease, transform 0.12s ease;
 }
 
 .settings-page .settings-sign-out-all:hover:not(:disabled) {
-    background: rgba(185, 67, 67, 0.12);
+    opacity: 0.88;
 }
 
 .settings-page .settings-sign-out-all:disabled,
 .settings-page .settings-session button:disabled {
     cursor: not-allowed;
-    opacity: 0.6;
+    opacity: 0.55;
 }
 
 .settings-page .settings-error {
     padding: 12px 14px;
-    border: 1px solid rgba(185, 67, 67, 0.5);
-    border-radius: 8px;
-    background: rgba(185, 67, 67, 0.1);
-    color: #d85b5b;
+    border: 1px solid var(--app-error-border);
+    border-radius: var(--radius);
+    background: var(--app-error-bg);
+    color: var(--app-danger);
+    font-size: 13px;
 }
 
 .settings-page .settings-session-list {
@@ -137,9 +118,10 @@
     align-items: center;
     justify-content: space-between;
     gap: 20px;
-    padding: 16px;
+    padding: 16px 18px;
     border: 1px solid var(--app-border);
-    border-radius: 10px;
+    border-radius: 14px;
+    background: var(--app-surface-alt);
 }
 
 .settings-page .settings-session-name {
@@ -148,43 +130,55 @@
     flex-wrap: wrap;
     gap: 10px;
     color: var(--app-text);
+    font-weight: 600;
 }
 
 .settings-page .settings-current {
-    padding: 4px 8px;
-    border-radius: 999px;
-    background: rgba(43, 130, 108, 0.15);
-    color: var(--app-accent, #2b826c);
+    padding: 4px 10px;
+    border-radius: var(--radius-pill);
+    background: var(--app-brand-soft);
+    color: var(--app-brand);
     font-size: 11px;
     font-weight: 700;
 }
 
 .settings-page .settings-session p {
-    margin: 7px 0 0;
+    margin: 6px 0 0;
     color: var(--app-muted);
     font-size: 12px;
 }
 
 .settings-page .settings-session button {
     flex-shrink: 0;
-    padding: 8px 12px;
+    padding: 8px 16px;
     border: 1px solid var(--app-border);
-    border-radius: 8px;
-    background: transparent;
+    border-radius: var(--radius-pill);
+    background: var(--app-surface);
     color: var(--app-text);
     font: inherit;
     font-size: 13px;
     font-weight: 600;
     cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
 .settings-page .settings-session button:hover:not(:disabled) {
-    border-color: #b94343;
-    background: rgba(185, 67, 67, 0.1);
-    color: #d85b5b;
+    border-color: var(--app-error-border);
+    background: var(--app-error-bg);
+    color: var(--app-danger);
 }
 
 @media (max-width: 600px) {
+    .settings-page .settings-appearance {
+        align-items: stretch;
+        flex-direction: column;
+        gap: 20px;
+        padding: 22px;
+    }
+    .settings-page .settings-theme-control {
+        flex: 0 0 auto;
+        width: 100%;
+    }
     .settings-page .settings-sessions {
         padding: 22px;
     }

@@ -3,23 +3,32 @@
 
 .remote-auth-card.remote-legal-card {
     width: 100%;
-    max-width: 760px;
+    max-width: 780px;
     text-align: left;
 }
 
 .remote-legal-meta {
+    display: inline-block;
     margin: 0 0 1.75rem;
-    font-size: 0.9rem;
-    opacity: 0.7;
+    padding: 4px 12px;
+    border-radius: var(--radius-pill);
+    background: var(--app-surface-alt);
+    color: var(--app-muted);
+    font-size: 0.85rem;
+    font-weight: 600;
 }
 
 .remote-legal-body {
+    color: var(--app-text);
     line-height: 1.7;
 }
 
 .remote-legal-body h2 {
-    margin: 2rem 0 0.5rem;
+    margin: 2rem 0 0.6rem;
+    font-family: var(--font-display);
     font-size: 1.15rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
     line-height: 1.3;
 }
 
@@ -37,9 +46,14 @@
 }
 
 .remote-legal-body a {
-    color: inherit;
+    color: var(--app-link);
+    font-weight: 500;
     text-decoration: underline;
     text-underline-offset: 2px;
+}
+
+.remote-legal-body a:hover {
+    color: var(--app-link-hover);
 }
 
 .remote-legal-links {
@@ -48,5 +62,5 @@
     gap: 0.5rem 1.5rem;
     margin-top: 2rem;
     padding-top: 1.25rem;
-    border-top: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+    border-top: 1px solid var(--app-border);
 }
