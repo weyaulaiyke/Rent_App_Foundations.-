@@ -1,6 +1,6 @@
 {
   "type": "module",
-  "name": "rent-app-foundations",
+  "name": "rent-app-foundations.-",
   "version": "1.0.0",
   "main": "index.js",
   "scripts": {
@@ -8,15 +8,15 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/iseeyou23b4/rent-app-foundations.git"
+    "url": "git+https://github.com/weyaulaiyke/rent-app-foundations.-.git"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "bugs": {
-    "url": "https://github.com/iseeyou23b4/rent-app-foundations/issues"
+    "url": "https://github.com/weyaulaiyke/rent-app-foundations.-/issues"
   },
-  "homepage": "https://github.com/iseeyou23b4/rent-app-foundations#readme",
+  "homepage": "https://github.com/weyaulaiyke/rent-app-foundations.-#readme",
   "description": "",
   "dependencies": {
     "cors": "^2.8.6",
